@@ -1,0 +1,124 @@
+# FlagTest progress
+
+## 2026-11-28 · Module 1 verified
+
+`compose.yaml` follows the upstream combined Flagsmith service and one-off `migrate-db` startup pattern. It pins Flagsmith `2.295.2`, PostgreSQL `15.20-alpine`, and Selenium Standalone Chrome `4.54.0-20261124`. Flagsmith runs background tasks in-process using its documented `SEPARATE_THREAD` mode for this local stack. [Flagsmith Docker guide](https://docs.flagsmith.com/deployment-self-hosting/hosting-guides/docker) · [Upstream Compose file](https://github.com/Flagsmith/flagsmith/blob/v2.295.2/docker-compose.yml) · [Selenium release](https://github.com/SeleniumHQ/docker-selenium/releases/tag/4.54.0-20261124)
+
+- Flagsmith and Selenium share the `flagtest` bridge. Container clients use `http://flagsmith:8000` and `http://selenium:4444`. Host tools use `http://127.0.0.1:8000` and `http://127.0.0.1:4444`.
+- PostgreSQL and the migrator use the private `database` network. The Flagsmith server joins both networks. PostgreSQL stores data in the `flagsmith-postgres` named volume and has no published host port.
+- Selenium uses one Chrome slot with `2gb` of shared memory. Compose checks PostgreSQL with `pg_isready`, Flagsmith with its database-aware HTTP readiness endpoint, and Selenium with the image's Grid readiness probe.
+
+### Start the local stack
+
+Copy `.env.example` to `.env` and fill the two variables with separate outputs of `openssl rand -hex 32`. Keep `.env` private and retain the same database password when reusing the volume. Run these commands from the repository root.
+
+```sh
+docker compose config --quiet
+docker compose up -d --wait --wait-timeout 150
+docker compose ps -a
+curl --fail --silent --show-error 'http://127.0.0.1:8000/health/readiness/?format=json'
+curl --fail --silent --show-error http://127.0.0.1:4444/status
+```
+
+The migration job should exit with code `0`, and the three long-running services should report healthy. The Selenium status JSON should report `value.ready: true`. On first launch the Flagsmith dashboard presents its onboarding screen. `docker compose stop` stops the stack while preserving data. On startup errors, inspect `docker compose logs --tail 60 postgres migrate-db flagsmith selenium`.
+
+### Verification
+
+| Check | Observed result |
+| --- | --- |
+| Compose | `docker compose config --quiet` passed. The pinned images pulled successfully and the stack reached healthy status. |
+| PostgreSQL | Healthy, with 625 applied migrations queried from `django_migrations`. `migrate-db` exited with code `0`. Docker confirmed the local volume `flagtest_flagsmith-postgres`. |
+| Flagsmith | The dashboard, liveness, and readiness returned HTTP 200. Readiness reported `DatabaseBackend` and `MigrationsHealthCheck` as `working`, and `/version/` confirmed `2.295.2`. Compose reported healthy with the readiness probe. |
+| Selenium | `/status` returned HTTP 200 with `value.ready: true`. A remote Chrome `158.0.8127.88` session opened `http://flagsmith:8000/version/`, read the expected version from the page, and closed with HTTP 200. |
+| Local credentials | Generated `.env` with mode `0600` and verified Git ignores it. |
+
+### Pending and known issues
+
+- The stack is running. Module 2 remains pending. Complete Flagsmith onboarding and provision a dedicated test environment and Management API credentials when Module 2 begins.
+- The host had 1.9 GiB of RAM available, 3.7 GiB of its 4 GiB swap in use, and 18 GiB of disk free during verification. The smoke test passed with one Chrome session.
+
+## 2026-11-28 · Preflight complete
+
+The initial workspace and tooling checks are recorded below. See [AGENTS.md](AGENTS.md) for the project rules.
+
+| Check | Result |
+| --- | --- |
+| Workspace | `/home/kanish-kumar/Public/selenium-flagsmith` had no project files. Git could not find a repository in the workspace or its parents, including on a host check. The sandbox exposes `.git` as an empty read-only mount. |
+| Environment | Ubuntu 24.04.5 LTS, Linux x86-64, 16 logical CPUs. |
+| JavaScript | Node.js `18.19.1` and npm `9.2.0` are installed. Python 3, `make`, GCC, and G++ are available as a native-build fallback. |
+| Git | `2.43.0` is installed. Repository initialization and the first verified-module commit are pending. |
+| Docker | CLI and daemon `29.10.1`, Compose plugin `v5.1.1`. Use `docker compose`. The sandbox denied access to the Docker socket, and an approved host check reached the daemon. |
+| Resources | 15 GiB RAM total, 1.9 GiB available, and about 3.2 of 4 GiB swap in use at inspection. The workspace and Docker data directory have about 22 GiB free on the same filesystem. |
+| Host ports | No TCP listener was observed on 3000, 3001, 4444, or 8000. A listener is already bound to `127.0.0.1:5432`. |
+
+## Infrastructure prerequisites and known issues
+
+- Target Node.js 24 LTS in the application containers and use it for host-side development when needed. Node 18 is end of life, and `better-sqlite3` targets supported Node releases. Verify dependency installation and a SQLite smoke test in the chosen image. [Node.js releases](https://nodejs.org/en/about/previous-releases) · [better-sqlite3 installation](https://github.com/WiseLibs/better-sqlite3#installation)
+- Docker commands and Git metadata writes may require host permission because of sandbox restrictions.
+- Publish Flagsmith, Selenium, and the two local application endpoints on loopback. Leave PostgreSQL on the Compose network to avoid the host's port 5432 conflict. Verify pinned image pulls, health checks, and disk headroom in Module 1. [Flagsmith Docker guide](https://docs.flagsmith.com/deployment-self-hosting/hosting-guides/docker)
+- Available memory is tight for Chrome, Flagsmith, and PostgreSQL together. Start with a single Chrome session at a time and configure Selenium's documented `2g` shared-memory limit. Check actual container resource use during the smoke run. [Selenium Standalone Chrome](https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docs/docker-hub/standalone-chrome.md)
+- Bootstrap a local Flagsmith organization and project, designate a test environment, and provision credentials for the daemon and sample app. The Management API credential stays with the daemon. The sample app reads flags with its environment key. Verify the management operations against the pinned instance's schema and plan for propagation delays in the target's cache or SDK. [Flagsmith API overview](https://docs.flagsmith.com/integrating-with-flagsmith/flagsmith-api-overview) · [Management API](https://docs.flagsmith.com/integrating-with-flagsmith/flagsmith-api-overview/management-api)
+
+## Proposed repository layout
+
+```text
+.
+├── AGENTS.md
+├── PROGRESS.md
+├── README.md
+├── LICENSE
+├── .env.example
+├── .gitignore
+├── compose.yaml
+├── docs/
+│   └── api.md
+├── examples/
+│   └── checkout.test.json
+├── flagtest/
+│   ├── Dockerfile
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── src/
+│   │   ├── server.js
+│   │   ├── routes/
+│   │   ├── connectors/
+│   │   │   ├── flagsmith.js
+│   │   │   └── selenium.js
+│   │   ├── combinations.js
+│   │   ├── test-schema.js
+│   │   ├── test-interpreter.js
+│   │   ├── orchestrator.js
+│   │   └── store.js
+│   ├── public/
+│   └── test/
+└── sample-app/
+    ├── Dockerfile
+    ├── package.json
+    ├── package-lock.json
+    └── src/
+```
+
+SQLite and screenshots will live in a persistent runtime volume. Create files when their modules need them.
+
+## Implementation plan
+
+The time budget assumes about eight hours of implementation plus one hour for integration fixes and demo rehearsal.
+
+| # | Module | Done when | Budget |
+| --- | --- | --- | --- |
+| 1 | Infrastructure | Compose validates, Flagsmith and PostgreSQL become ready, Selenium reports ready, and a remote Chrome session starts and closes. | 60 min |
+| 2 | Flagsmith connector | Discover projects, environments, and features through the documented API. Read, change, and restore a real test flag's state and value, then verify the restored values. | 45 min |
+| 3 | Combination generator | Verify Boolean permutations and dataset coverage, including a rejection above the configurable run cap. | 25 min |
+| 4 | Selenium connector | Exercise navigation, locators, clicks, typing, waits, text extraction, screenshot capture, and cleanup against a trusted fixture using remote Chrome. | 35 min |
+| 5 | Test interpreter | Run the six supported actions against the fixture, interpolate dataset variables, and reject malformed instructions and missing inputs before execution. | 40 min |
+| 6 | Orchestration engine | Integrate the connectors with minimal SQLite writes for snapshots and locks. Prove readback, a fresh session per case, assertion and infrastructure outcomes, cancellation, lock contention, and restoration or visible recovery state. | 95 min |
+| 7 | Persistence and REST API | Finish persisted test definitions, job state, case results, snapshots, and history. Verify health, metadata retrieval, creation, job launch with an immediate response, polling, results, cancellation, and retained history after restart. | 45 min |
+| 8 | Dashboard | Use the REST API to select environments and flags, edit JSON steps and datasets, start jobs, follow progress, and inspect the matrix, errors, screenshots, history, restoration status, and Chart.js summary. | 50 min |
+| 9 | Sample app | Wire the cart and its test-only probe to live Flagsmith. Run three Boolean flags across two datasets and verify that real browser assertions expose the buggy combination. | 55 min |
+| 10 | Documentation and packaging | Finish the README, architecture, installation, API reference, example JSON, `.env.example`, Compose deployment, troubleshooting, and open-source license. Re-run the documented demo from setup through restoration. | 30 min |
+
+## Proposed demo
+
+Use one dedicated environment, one shopping cart workflow, and two quantities. When all three flags are enabled, have the new checkout calculate tax on the pre-discount subtotal. The test asserts the independently specified total with tax calculated on the discounted subtotal. With eight combinations and two datasets, the intended result is 14 passing cases and two assertion failures under the same combination. Show a real failure screenshot and confirm that Flagsmith has the original states and values after the job.
+
+Track 3 rewards self-hosted integrations and reusable developer tools. The posted submission deadline is November 29, 2026 at 8 p.m. IST. [WeMakeDevs hackathon](https://www.wemakedevs.org/hackathons/flagsmith)

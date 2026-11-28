@@ -1,0 +1,94 @@
+name: flagtest
+
+x-flagsmith-image: &flagsmith-image docker.flagsmith.com/flagsmith/flagsmith:2.295.2
+x-flagsmith-environment: &flagsmith-environment
+  DATABASE_URL: "postgresql://flagsmith:${FLAGSMITH_POSTGRES_PASSWORD:?Set FLAGSMITH_POSTGRES_PASSWORD in .env}@postgres:5432/flagsmith"
+  DJANGO_SECRET_KEY: ${FLAGSMITH_DJANGO_SECRET_KEY:?Set FLAGSMITH_DJANGO_SECRET_KEY in .env}
+  DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,flagsmith
+  FLAGSMITH_DOMAIN: localhost:8000
+  ENVIRONMENT: production
+  TASK_RUN_METHOD: SEPARATE_THREAD
+  USE_POSTGRES_FOR_ANALYTICS: 'true'
+  ENABLE_TELEMETRY: 'false'
+
+services:
+  postgres:
+    image: postgres:15.20-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: flagsmith
+      POSTGRES_USER: flagsmith
+      POSTGRES_PASSWORD: ${FLAGSMITH_POSTGRES_PASSWORD:?Set FLAGSMITH_POSTGRES_PASSWORD in .env}
+    volumes:
+      - flagsmith-postgres:/var/lib/postgresql/data
+    networks:
+      - database
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 2s
+      timeout: 3s
+      start_period: 20s
+      retries: 20
+
+  migrate-db:
+    image: *flagsmith-image
+    command: [migrate]
+    environment: *flagsmith-environment
+    networks:
+      - database
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  flagsmith:
+    image: *flagsmith-image
+    command: [serve]
+    restart: unless-stopped
+    environment: *flagsmith-environment
+    ports:
+      - '127.0.0.1:8000:8000'
+    networks:
+      - database
+      - flagtest
+    depends_on:
+      migrate-db:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - |
+          from urllib.request import urlopen
+          urlopen('http://127.0.0.1:8000/health/readiness/', timeout=3).close()
+      interval: 5s
+      timeout: 4s
+      start_period: 20s
+      retries: 12
+
+  selenium:
+    image: selenium/standalone-chrome:4.54.0-20261124
+    restart: unless-stopped
+    shm_size: 2gb
+    environment:
+      SE_NODE_MAX_SESSIONS: '1'
+    ports:
+      - '127.0.0.1:4444:4444'
+    networks:
+      - flagtest
+    healthcheck:
+      test: [CMD, /opt/bin/check-grid.sh]
+      interval: 5s
+      timeout: 4s
+      start_period: 20s
+      retries: 12
+
+networks:
+  flagtest:
+  database:
+    internal: true
+
+volumes:
+  flagsmith-postgres:
