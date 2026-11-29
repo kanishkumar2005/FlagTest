@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>FlagTest · Browser test runs</title>
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/vendor/chart.umd.js" defer></script>
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <a class="visually-hidden-focusable skip-link" href="#main">Skip to dashboard</a>
+  <header class="masthead">
+    <div class="frame masthead-inner">
+      <a class="brand" href="/" aria-label="FlagTest home"><span class="brand-mark" aria-hidden="true"><span></span></span>FlagTest</a>
+      <nav class="masthead-links" aria-label="Dashboard">
+        <a href="#configuration">Configuration</a>
+        <a href="#results">Results</a>
+        <a href="#history">History</a>
+      </nav>
+      <div class="connections" aria-label="Service connections">
+        <span id="daemon-connection" class="connection"><span class="dot"></span>FlagTest</span>
+        <span id="flagsmith-connection" class="connection"><span class="dot"></span>Flagsmith</span>
+        <span id="selenium-connection" class="connection"><span class="dot"></span>Selenium</span>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="frame workspace">
+    <div class="page-heading">
+      <h1>Feature flag testing</h1>
+      <div class="page-actions">
+        <button id="load-demo" class="btn btn-outline-light" type="button">Load Demo</button>
+        <button id="run-test" class="btn btn-primary" type="submit" form="test-form" disabled>Run Test <span aria-hidden="true">↗</span></button>
+      </div>
+    </div>
+    <div id="notice" role="status" class="notice" hidden></div>
+    <div id="recovery-warning" class="notice" role="status" hidden></div>
+
+    <section class="panel run-overview" aria-labelledby="run-heading">
+      <div class="run-progress">
+        <div class="run-title">
+          <h2 id="run-heading">Run progress</h2>
+          <span id="job-status" class="status-badge">Idle</span>
+          <button id="cancel-job" class="btn btn-sm btn-outline-light ms-auto" type="button" hidden>Cancel</button>
+        </div>
+        <div class="progress-caption">
+          <span id="progress-count">0 of 0 completed</span>
+          <span id="remaining-count">0 remaining</span>
+        </div>
+        <progress id="run-progress" value="0" max="1" aria-label="Test executions completed"></progress>
+        <div class="run-meta">
+          <span id="job-reference">No job selected</span>
+          <span>Flags <strong id="restoration-status">—</strong></span>
+          <span>Propagation <strong id="propagation-status">—</strong></span>
+        </div>
+      </div>
+      <div class="run-outcomes" aria-label="Test results summary">
+        <div class="outcome-chart"><canvas id="result-chart" width="65" height="65" aria-hidden="true"></canvas></div>
+        <div class="metric"><span id="passed-count" class="metric-value good">0</span><span>Passed</span></div>
+        <div class="metric"><span id="failed-count" class="metric-value bad">0</span><span>Assertions failed</span></div>
+        <div class="metric"><span id="error-count" class="metric-value warn">0</span><span>Infra errors</span></div>
+      </div>
+    </section>
+
+    <div class="dashboard-grid">
+      <section id="configuration" class="panel configuration" aria-labelledby="config-heading">
+        <div class="panel-heading"><h2 id="config-heading">Test configuration</h2><span id="demo-status" class="status-badge good" hidden>Demo loaded</span></div>
+        <form id="test-form" class="configuration-body">
+          <div class="field-grid">
+            <label>Project<select id="project" class="form-select" required><option value="">Select project</option></select></label>
+            <label>Environment<select id="environment" class="form-select" required><option value="">Select environment</option></select></label>
+          </div>
+          <label>Target application URL<input id="target-url" type="url" class="form-control code" placeholder="http://app:3000/" required></label>
+          <fieldset>
+            <legend>Feature flags</legend>
+            <div id="flag-options" class="flag-options"><span class="muted">Select a testing environment.</span></div>
+          </fieldset>
+          <div class="editors">
+            <details open>
+              <summary>JSON test instructions</summary>
+              <textarea id="steps" class="form-control code" rows="6" aria-label="JSON test instructions" spellcheck="false"></textarea>
+            </details>
+            <details open>
+              <summary>Input datasets</summary>
+              <textarea id="datasets" class="form-control code" rows="5" aria-label="Input datasets" spellcheck="false"></textarea>
+            </details>
+          </div>
+          <details class="options">
+            <summary>Execution options</summary>
+            <div class="field-grid">
+              <label>Propagation probe<input id="probe-url" type="text" class="form-control code" placeholder="/__test/flags"></label>
+              <label>Execution limit<input id="max-executions" type="number" class="form-control" min="1" step="1" value="256" required></label>
+            </div>
+          </details>
+          <div class="estimate"><span>Estimated executions</span><output id="estimate" aria-live="polite">0</output></div>
+        </form>
+      </section>
+
+      <div class="results-area">
+        <section id="results" class="panel" aria-labelledby="matrix-heading">
+          <div class="panel-heading matrix-heading">
+            <div><h2 id="matrix-heading">Flag interaction matrix</h2><p id="result-count" class="muted">No executions recorded</p></div>
+            <label class="filter-label"><span class="visually-hidden">Filter results</span><select id="result-filter" class="form-select form-select-sm"><option value="all">All outcomes</option><option value="passed">Passed</option><option value="failed">Assertion failures</option><option value="error">Infrastructure errors</option></select></label>
+          </div>
+          <div class="matrix-scroll" tabindex="0" aria-label="Scrollable flag interaction matrix">
+            <table class="table matrix" aria-describedby="result-count"><thead id="matrix-head"></thead><tbody id="matrix-body"></tbody></table>
+          </div>
+          <div id="empty-results" class="empty-state"><strong>No test results yet</strong><span>Load the demo or configure a job to compare combinations.</span></div>
+          <section id="inspection" class="inspection" aria-label="Execution details" hidden></section>
+        </section>
+        <section id="history" class="panel" aria-labelledby="history-heading">
+          <div class="panel-heading"><h2 id="history-heading">Job history</h2><button id="refresh-history" class="btn btn-sm btn-outline-light" type="button">Refresh</button></div>
+          <div id="history-list" class="history-list"><p class="muted mb-0">Loading jobs…</p></div>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

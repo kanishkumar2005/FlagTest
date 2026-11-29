@@ -9,6 +9,8 @@
     "node": "^24.22.1"
   },
   "dependencies": {
+    "bootstrap": "5.3.9",
+    "chart.js": "4.5.1",
     "express": "5.3.0",
     "selenium-webdriver": "4.54.0",
     "zod": "4.6.7"

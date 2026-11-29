@@ -82,6 +82,22 @@ async function poll(request, id, predicate) {
   assert.fail('Job status did not settle');
 }
 
+test('serves the dashboard and its local assets through the daemon', async t => {
+  const {request} = await fixture(t);
+  const page = await request('/');
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy'), /default-src 'self'/);
+  const html = await page.text();
+  assert.match(html, /id="load-demo"/);
+  assert.match(html, /id="matrix-body"/);
+  for (const path of ['/dashboard.css', '/dashboard.js', '/vendor/bootstrap.min.css', '/vendor/chart.umd.js']) {
+    const asset = await request(path);
+    assert.equal(asset.status, 200, path);
+    assert.ok((await asset.text()).length > 0, path);
+  }
+  assert.equal((await request('/package.json')).status, 404);
+});
+
 test('HTTP validates inputs, rejects foreign hosts and origins, and exposes allowlisted metadata', async t => {
   const {request, post, url} = await fixture(t);
   assert.deepEqual(await (await request('/health')).json(), {status: 'ok'});

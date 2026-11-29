@@ -8,6 +8,8 @@
 !daemon/services/**
 !daemon/src/
 !daemon/src/**
+!daemon/public/
+!daemon/public/**
 !examples/
 !examples/checkout.test.json
 !examples/cart-datasets.json

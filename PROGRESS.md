@@ -1,5 +1,13 @@
 # FlagTest progress
 
+## 2026-11-29 · Module 8 verified
+
+The dashboard is served at `http://127.0.0.1:3001/` by the existing Express daemon. Its HTML, CSS, and vanilla JavaScript use locally served Bootstrap and Chart.js. The dashboard shows service readiness, allowlisted environments, editable flag candidate arrays, JSON test instructions and input datasets, live progress and cancellation, the flag interaction matrix, assertion details, failure screenshots, restoration status, and job history. The daemon serves the static assets under a same-origin content security policy.
+
+The Compose deployment rebuilt successfully and the daemon health check passed. In Chrome, Load Demo and Run Test created job `0d47cca1-a8ab-44ea-b119-5fda7d8541e1` and showed intermediate progress before it completed. The dashboard reported 16 executions, 14 passes, two assertion failures, zero infrastructure errors, verified propagation, and restored flags. Both failure PNGs loaded through the artifact API. The matrix showed expected and observed totals of 1062 and 1080 for quantity 1, and 5310 and 5400 for quantity 5. The failed step expanded with the recorded assertion values. After restarting the daemon, the job and its screenshot reopened from dashboard history. The layout was checked at 1512 px and 390 px viewport widths.
+
+All six isolated HTTP and SQLite tests passed, including the new static dashboard asset and content security policy test.
+
 ## 2026-11-29 · Module 7 verified
 
 FlagTest runs as an Express service on `127.0.0.1:3001`. It uses Node.js 24 and the built-in `node:sqlite` module. The `jobs` and `test_results` tables store validated configuration, progress, execution and step results, restoration status, timestamps, and opaque screenshot IDs. Prepared statements bind query parameters, and each execution result is committed together with its progress update.
@@ -16,7 +24,7 @@ After restarting only the FlagTest container, the same completed job, all result
 
 All 41 tests passed on Node.js 24.22.3, including the 35 prior regressions, five deterministic API and SQLite tests, and the live HTTP matrix. A separate post-restart HTTP test also passed. To include the live HTTP test in the shared-network command below, start FlagTest and pass `-e FLAGTEST_API_URL=http://flagtest:3001` to the test container.
 
-The queue is process-local and supported with one daemon per data volume. Module 8 is pending.
+The queue is process-local and supported with one daemon per data volume.
 
 ## 2026-11-29 · Module 6 verified
 

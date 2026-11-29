@@ -2,7 +2,7 @@
 
 const {constants} = require('node:fs');
 const {open, realpath} = require('node:fs/promises');
-const {join, resolve} = require('node:path');
+const {dirname, join, resolve} = require('node:path');
 const {pipeline} = require('node:stream/promises');
 const express = require('express');
 const {z} = require('zod');
@@ -245,6 +245,16 @@ function createApp({
       maxExecutions: 16,
     });
   });
+
+  app.get('/vendor/bootstrap.min.css', (_, res) => {
+    res.sendFile(require.resolve('bootstrap/dist/css/bootstrap.min.css'));
+  });
+  app.get('/vendor/chart.umd.js', (_, res) => {
+    res.sendFile(join(dirname(require.resolve('chart.js')), 'chart.umd.js'));
+  });
+  app.use(express.static(join(__dirname, '..', 'public'), {setHeaders(res) {
+    res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  }}));
 
   app.use((_, res) => res.status(404).json({error: {code: 'NOT_FOUND', message: 'Route was not found'}}));
   app.use(respondToError);

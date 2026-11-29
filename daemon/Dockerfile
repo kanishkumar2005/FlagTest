@@ -7,6 +7,7 @@ RUN npm ci --omit=dev
 COPY daemon/engine/ ./engine/
 COPY daemon/services/ ./services/
 COPY daemon/src/ ./src/
+COPY daemon/public/ ./public/
 COPY examples/checkout.test.json examples/cart-datasets.json /app/examples/
 RUN mkdir /data && chown node:node /data
 
