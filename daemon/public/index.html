@@ -76,17 +76,48 @@
           <label>Target application URL<input id="target-url" type="url" class="form-control code" placeholder="http://app:3000/" required></label>
           <fieldset>
             <legend>Feature flags</legend>
+            <p id="candidate-hint" class="field-hint">Select a flag and enter a JSON array of values, such as <code>[true, false]</code>.</p>
             <div id="flag-options" class="flag-options"><span class="muted">Select a testing environment.</span></div>
           </fieldset>
           <div class="editors">
-            <details open>
-              <summary>JSON test instructions</summary>
-              <textarea id="steps" class="form-control code" rows="6" aria-label="JSON test instructions" spellcheck="false"></textarea>
-            </details>
-            <details open>
-              <summary>Input datasets</summary>
-              <textarea id="datasets" class="form-control code" rows="5" aria-label="Input datasets" spellcheck="false"></textarea>
-            </details>
+            <div class="json-editor">
+              <div class="editor-heading">
+                <label for="steps">Test steps (JSON)</label>
+                <button class="btn btn-sm btn-outline-light" type="button" data-format="steps" aria-label="Format test steps JSON">Format JSON</button>
+              </div>
+              <p id="steps-hint" class="field-hint">Enter one object with a <code>steps</code> array. Use <code>${quantity}</code> to insert a dataset value.</p>
+              <textarea id="steps" class="form-control code" rows="7" aria-describedby="steps-hint steps-error" data-json-input spellcheck="false" autocapitalize="off"></textarea>
+              <p id="steps-error" class="field-error" aria-live="polite" hidden></p>
+              <details class="editor-example">
+                <summary>Show test steps example</summary>
+                <pre class="code">{
+  "steps": [
+    {"action": "navigate", "url": "/"},
+    {
+      "action": "type",
+      "selector": "#quantity",
+      "value": "${quantity}"
+    }
+  ]
+}</pre>
+              </details>
+            </div>
+            <div class="json-editor">
+              <div class="editor-heading">
+                <label for="datasets">Input datasets (JSON)</label>
+                <button class="btn btn-sm btn-outline-light" type="button" data-format="datasets" aria-label="Format input datasets JSON">Format JSON</button>
+              </div>
+              <p id="datasets-hint" class="field-hint">Enter an array of objects. Each object runs once per flag configuration.</p>
+              <textarea id="datasets" class="form-control code" rows="6" aria-describedby="datasets-hint datasets-error" data-json-input spellcheck="false" autocapitalize="off"></textarea>
+              <p id="datasets-error" class="field-error" aria-live="polite" hidden></p>
+              <details class="editor-example">
+                <summary>Show input datasets example</summary>
+                <pre class="code">[
+  {"quantity": 1},
+  {"quantity": 5}
+]</pre>
+              </details>
+            </div>
           </div>
           <details class="options">
             <summary>Execution options</summary>

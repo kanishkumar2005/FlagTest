@@ -94,12 +94,26 @@ progress::-moz-progress-bar { background: var(--accent); }
 .flag-option .form-check-input { margin: 0; flex: 0 0 auto; }
 .flag-option .form-check-input:checked { background-color: #2fa986; border-color: #58d4b2; }
 .flag-option input.form-control { margin: 0; min-width: 0; padding: .24rem .38rem; font-size: .72rem; }
-.editors { display: grid; gap: .65rem; }
+.flag-option .field-error { grid-column: 1 / -1; margin: 0; }
+.editors { display: grid; gap: .8rem; min-width: 0; }
+.json-editor { min-width: 0; padding: .65rem; border: 1px solid var(--line); border-radius: 7px; background: #121d29; }
+.editor-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem; }
+.configuration-body .editor-heading label { color: var(--ink); font-size: .86rem; }
+.editor-heading .btn { font-size: .72rem; }
+.field-hint, .field-error { margin: .34rem 0 0; font-size: .76rem; line-height: 1.45; }
+.field-hint { color: var(--muted); }
+.field-hint code { color: var(--ink); }
+.field-error { color: var(--bad); overflow-wrap: anywhere; }
+.configuration-body [aria-invalid="true"] { border-color: var(--bad); }
+.configuration-body [aria-invalid="true"]:focus { box-shadow: 0 0 0 .15rem #ff9ea826; }
 summary { cursor: pointer; font-size: .79rem; font-weight: 650; color: #c5d0df; }
-.editors textarea { resize: vertical; min-height: 4rem; font-size: .74rem; line-height: 1.5; }
+.json-editor textarea { resize: vertical; line-height: 1.55; }
+.editor-example { margin-top: .55rem; }
+.editor-example pre { margin: .4rem 0 0; padding: .5rem; border-radius: 5px; background: var(--field); font-size: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 .options .field-grid { margin-top: .5rem; }
 .estimate { display: flex; align-items: center; justify-content: space-between; padding-top: .5rem; border-top: 1px solid var(--line); font-size: .78rem; color: var(--muted); }
 .estimate output { color: var(--accent); font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.estimate output.bad { color: var(--bad); }
 .filter-label { min-width: 132px; }
 .matrix-scroll { overflow-x: auto; }
 .matrix { --bs-table-bg: transparent; --bs-table-border-color: #273445; --bs-table-color: var(--ink); margin: 0; font-size: .76rem; }

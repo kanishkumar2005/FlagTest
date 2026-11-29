@@ -14,6 +14,34 @@ const statusLabels = {
 const statusTones = {passed: 'good', failed: 'bad', error: 'warn', completed: 'good',
   restored: 'good', verified: 'good', failed_restore: 'bad', recovery_required: 'warn',
   pending: 'warn', running: 'warn'};
+const jsonFields = {
+  steps: {
+    empty: 'Add your test steps.',
+    check(definition) {
+      if (!Array.isArray(definition?.steps) || !definition.steps.length) {
+        return 'Enter an object with a non-empty "steps" array.';
+      }
+      const index = definition.steps.findIndex(step => typeof step?.action !== 'string' || !step.action.trim());
+      return index === -1 ? '' : `Step ${index + 1} needs an "action" string.`;
+    },
+  },
+  datasets: {
+    empty: 'Add at least one input dataset.',
+    check(datasets) {
+      if (!Array.isArray(datasets) || !datasets.length) {
+        return 'Enter a non-empty array of objects, such as [{"quantity": 1}].';
+      }
+      const index = datasets.findIndex(dataset => !dataset || typeof dataset !== 'object' || Array.isArray(dataset));
+      return index === -1 ? '' : `Dataset ${index + 1} must be a JSON object.`;
+    },
+  },
+  candidates: {
+    empty: 'Add at least one candidate value.',
+    check(values) {
+      return Array.isArray(values) && values.length ? '' : 'Enter a non-empty JSON array, such as [true, false].';
+    },
+  },
+};
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -86,7 +114,7 @@ function setFlags(flags, selections = {}) {
   state.flagRows.clear();
   const container = byId('flag-options');
   container.replaceChildren();
-  for (const {name} of flags) {
+  for (const [index, {name}] of flags.entries()) {
     const row = element('div', 'flag-option');
     const label = element('label', 'code');
     const selected = element('input', 'form-check-input');
@@ -95,12 +123,20 @@ function setFlags(flags, selections = {}) {
     label.append(selected, document.createTextNode(name));
     const values = element('input', 'form-control code');
     values.type = 'text';
+    values.id = `candidate-${index}`;
+    values.dataset.jsonInput = '';
+    values.spellcheck = false;
+    values.autocapitalize = 'off';
     values.value = JSON.stringify(selected.checked ? selections[name] : [true, false]);
     values.setAttribute('aria-label', `Candidate values for ${name}`);
-    values.title = 'JSON array of candidate values';
+    const error = element('p', 'field-error');
+    error.id = `${values.id}-error`;
+    error.hidden = true;
+    error.setAttribute('aria-live', 'polite');
+    values.setAttribute('aria-describedby', `candidate-hint ${error.id}`);
     values.disabled = !selected.checked;
     selected.addEventListener('change', () => { values.disabled = !selected.checked; });
-    row.append(label, values);
+    row.append(label, values, error);
     container.append(row);
     state.flagRows.set(name, {selected, values});
   }
@@ -130,55 +166,69 @@ async function loadFlags(environmentId, selections, revision = ++state.revision)
   updateEstimate();
 }
 
-function parseJson(text, name) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error(`${name} must contain valid JSON.`);
+function showJsonError(input, message) {
+  const feedback = byId(`${input.id}-error`);
+  input.setAttribute('aria-invalid', String(Boolean(message)));
+  feedback.hidden = !message;
+  if (feedback.textContent !== message) feedback.textContent = message;
+}
+
+function readJsonField(input, {empty, check}) {
+  if (!input.value.trim()) {
+    showJsonError(input, input.dataset.edited ? empty : '');
+    return undefined;
   }
+  let value;
+  try {
+    value = JSON.parse(input.value);
+  } catch (error) {
+    const location = error.message.match(/line (\d+) column (\d+)/);
+    showJsonError(input, location ? `Invalid JSON at line ${location[1]}, column ${location[2]}.`
+      : 'Invalid JSON. Check quotes, commas, and brackets.');
+    return undefined;
+  }
+  const message = check(value);
+  showJsonError(input, message);
+  return message ? undefined : value;
 }
 
 function executionInput() {
-  const datasets = parseJson(byId('datasets').value, 'Input datasets');
-  if (!Array.isArray(datasets) || datasets.length === 0
-      || datasets.some(dataset => !dataset || typeof dataset !== 'object' || Array.isArray(dataset))) {
-    throw new Error('Input datasets must be a non-empty array of JSON objects.');
-  }
+  const definition = readJsonField(byId('steps'), jsonFields.steps);
+  const datasets = readJsonField(byId('datasets'), jsonFields.datasets);
   const selections = [];
-  let count = BigInt(datasets.length);
+  let count = datasets ? BigInt(datasets.length) : null;
   for (const [name, {selected, values}] of state.flagRows) {
-    if (!selected.checked) continue;
-    const list = parseJson(values.value, name);
-    if (!Array.isArray(list) || !list.length) throw new Error(`${name} needs at least one candidate.`);
+    if (!selected.checked) {
+      showJsonError(values, '');
+      continue;
+    }
+    const list = readJsonField(values, jsonFields.candidates);
+    if (!list) {
+      count = null;
+      continue;
+    }
     selections.push([name, list]);
-    count *= BigInt(list.length);
+    if (count !== null) count *= BigInt(list.length);
   }
-  return {datasets, flags: Object.fromEntries(selections), count};
+  return {definition, datasets, flags: Object.fromEntries(selections), count};
 }
 
 function updateEstimate() {
   const button = byId('run-test');
   const estimate = byId('estimate');
   const limit = Number(byId('max-executions').value);
-  try {
-    const {count} = executionInput();
-    const validLimit = Number.isSafeInteger(limit) && limit > 0;
-    const excessive = validLimit && count > BigInt(limit);
-    estimate.textContent = excessive ? `${count} (limit ${limit})` : count.toString();
-    estimate.classList.toggle('bad', excessive);
-    button.disabled = state.busy || Boolean(isRunning()) || !byId('environment').value
-      || !byId('target-url').value || !byId('steps').value || !validLimit || excessive;
-  } catch {
-    estimate.textContent = '—';
-    estimate.classList.remove('bad');
-    button.disabled = true;
-  }
+  const {count, definition} = executionInput();
+  const validLimit = Number.isSafeInteger(limit) && limit > 0;
+  const excessive = validLimit && count !== null && count > BigInt(limit);
+  estimate.textContent = excessive ? `${count} (limit ${limit})` : count?.toString() ?? '—';
+  estimate.classList.toggle('bad', excessive);
+  button.disabled = state.busy || Boolean(isRunning()) || !byId('environment').value
+    || !byId('target-url').value || !definition || count === null || !validLimit || excessive;
 }
 
 function jobInput() {
-  const {datasets, flags} = executionInput();
-  const definition = parseJson(byId('steps').value, 'Test instructions');
-  if (!Array.isArray(definition?.steps)) throw new Error('Test instructions need a steps array.');
+  const {definition, datasets, flags, count} = executionInput();
+  if (!definition || count === null) throw new Error('Fix the highlighted JSON fields before starting the test.');
   const input = {targetUrl: byId('target-url').value.trim(), environmentId: Number(byId('environment').value),
     flags, datasets, steps: definition.steps, maxExecutions: Number(byId('max-executions').value)};
   const probe = byId('probe-url').value.trim();
@@ -459,7 +509,25 @@ byId('environment').addEventListener('change', event => {
   byId('demo-status').hidden = true;
   void loadFlags(event.target.value).catch(feedback);
 });
-byId('test-form').addEventListener('input', updateEstimate);
+byId('test-form').addEventListener('input', event => {
+  if (event.target.matches('[data-json-input]')) event.target.dataset.edited = 'true';
+  updateEstimate();
+});
+for (const button of document.querySelectorAll('[data-format]')) {
+  button.addEventListener('click', () => {
+    const field = button.dataset.format;
+    const input = byId(field);
+    input.dataset.edited = 'true';
+    const value = readJsonField(input, jsonFields[field]);
+    input.focus();
+    if (value !== undefined) {
+      input.value = JSON.stringify(value, null, 2);
+      input.setSelectionRange(0, 0);
+      input.scrollTop = 0;
+    }
+    updateEstimate();
+  });
+}
 byId('load-demo').addEventListener('click', () => void loadDemo());
 byId('result-filter').addEventListener('change', drawMatrix);
 byId('refresh-history').addEventListener('click', () => void refreshHistory().catch(feedback));
