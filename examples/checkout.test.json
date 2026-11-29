@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"action": "navigate", "url": "/"},
+    {"action": "assertExists", "selector": "#quantity"},
+    {"action": "type", "selector": "#quantity", "value": "${quantity}"},
+    {"action": "click", "selector": "#checkout"},
+    {"action": "waitFor", "selector": "#status", "text": "Checkout calculated.", "timeoutMs": 5000},
+    {"action": "assertText", "selector": "#status", "expected": "Checkout calculated."},
+    {"action": "assertNumber", "selector": "#subtotal", "expected": "${expectedSubtotal}", "tolerance": 0.01},
+    {"action": "assertNumber", "selector": "#discount", "expected": "${expectedDiscount}", "tolerance": 0.01},
+    {"action": "assertNumber", "selector": "#total", "expected": "${expectedTotal}", "tolerance": 0.01},
+    {"action": "assertNumber", "selector": "#tax", "expected": "${expectedTax}", "tolerance": 0.01}
+  ]
+}

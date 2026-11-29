@@ -26,7 +26,8 @@ FlagTest is a standalone, open-source daemon for the WeMakeDevs Flagsmith hackat
 ## Execution rules
 
 - Require a server-side allowlist of dedicated environment IDs and trusted target origins before accepting jobs. Reject production environments. Keep browser traffic within the trusted demo network and enforce the target boundary for navigation and redirects.
-- Accept declarative JSON validated with Zod. Support `navigate`, `click`, `type`, `waitFor`, `assertText`, and `assertExists`, plus `${variable}` substitution. Treat submitted values as data and reject arbitrary JavaScript and shell commands.
+- Validate all resolved JSON steps with Zod before opening a browser. Support `navigate`, `click`, `type`, `waitFor`, `assertText`, `assertExists`, and `assertNumber`, with dataset and flag placeholders. Keep the trusted origin list in server-side configuration and treat submitted values as data.
+- Use waits that match the target application's completed state. For the demo checkout, wait for the exact status text `Checkout calculated.`.
 - Cap the Cartesian product of flag values and datasets before mutating flags. Start with Boolean flag states and execute cases sequentially, with a fresh browser session per case.
 - Acquire an environment lock and durably save the original states and values before the first write. Poll the target's effective flag state with a deadline before starting its browser assertions. Use an application-level probe for the same flag context as the browser.
 - Classify assertion failures separately from infrastructure failures. Persist each result with its flag combination and dataset. Capture a failure screenshot when a session is available, and always attempt to close the session.

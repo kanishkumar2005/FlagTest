@@ -6,6 +6,7 @@
     "node": ">=24.22.1"
   },
   "dependencies": {
-    "selenium-webdriver": "4.54.0"
+    "selenium-webdriver": "4.54.0",
+    "zod": "4.6.7"
   }
 }

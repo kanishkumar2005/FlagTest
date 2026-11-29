@@ -1,13 +1,19 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const {mkdtemp, readFile} = require('node:fs/promises');
+const {tmpdir} = require('node:os');
+const {join} = require('node:path');
 const {test} = require('node:test');
 const {setTimeout: delay} = require('node:timers/promises');
 const {createFlagsmithClient} = require('../../daemon/services/flagsmith');
+const {createSeleniumConnector} = require('../../daemon/services/selenium');
 const {generateExecutions} = require('../../daemon/engine/combinations');
+const {runTest} = require('../../daemon/engine/interpreter');
+const checkout = require('../../examples/checkout.test.json');
 
 const cartUrl = process.env.SAMPLE_APP_BASE_URL ?? 'http://127.0.0.1:3000';
-const browserCartUrl = process.env.SAMPLE_APP_BROWSER_URL ?? 'http://sample-app:3000/';
+const browserCartUrl = new URL(process.env.SAMPLE_APP_BROWSER_URL ?? 'http://sample-app:3000/');
 const seleniumUrl = process.env.SELENIUM_URL ?? 'http://127.0.0.1:4444';
 const flagNames = ['discount_enabled', 'tax_enabled', 'new_checkout'];
 
@@ -26,25 +32,6 @@ async function checkProbe(expected) {
     await delay(100);
   } while (Date.now() < deadline);
   assert.deepEqual(actual, expected);
-}
-
-async function webdriver(path, method = 'GET', payload) {
-  const response = await fetch(new URL(path, seleniumUrl), {
-    method,
-    headers: payload === undefined ? undefined : {'Content-Type': 'application/json'},
-    body: payload === undefined ? undefined : JSON.stringify(payload),
-    signal: AbortSignal.timeout(15_000),
-  });
-  const {value} = await response.json();
-  assert.equal(response.status, 200, value?.message ?? `WebDriver ${method} failed`);
-  return value;
-}
-
-async function element(session, selector) {
-  const result = await webdriver(`${session}/element`, 'POST', {
-    using: 'css selector', value: selector,
-  });
-  return `${session}/element/${result['element-6066-11e4-a52e-4f735466cecf']}`;
 }
 
 function correctTotals(quantity, flags) {
@@ -88,16 +75,12 @@ test('live cart serves the full Boolean matrix and exposes only the deliberate c
       flags: Object.fromEntries(flagNames.map(name => [name, [true, false]])),
       datasets: [{quantity: 1}, {quantity: 5}],
     });
-    let session;
+    const connector = createSeleniumConnector({serverUrl: seleniumUrl});
+    const screenshotDirectory = await mkdtemp(join(tmpdir(), 'flagtest-cart-matrix-'));
     let previousFlags;
+    let passes = 0;
     const mismatches = [];
     try {
-      const {sessionId} = await webdriver('/session', 'POST', {
-        capabilities: {alwaysMatch: {browserName: 'chrome',
-          'goog:chromeOptions': {args: ['--headless=new']}}},
-      });
-      assert.ok(sessionId);
-      session = `/session/${sessionId}`;
       for (const {flags, dataset: {quantity}} of executions) {
         if (!previousFlags || flagNames.some(name => previousFlags[name] !== flags[name])) {
           await flagsmith.applyCombination(environment.id, flagNames.map(name => ({
@@ -106,48 +89,49 @@ test('live cart serves the full Boolean matrix and exposes only the deliberate c
           await checkProbe(flags);
           previousFlags = flags;
         }
-        await webdriver(`${session}/url`, 'POST', {url: browserCartUrl});
-        const input = await element(session, '#quantity');
-        await webdriver(`${input}/clear`, 'POST', {});
-        await webdriver(`${input}/value`, 'POST', {text: String(quantity)});
-        await webdriver(`${await element(session, '#checkout')}/click`, 'POST', {});
-        assert.equal(await webdriver(`${await element(session, '#status')}/text`),
-          'Checkout calculated.');
-
-        const amounts = ['subtotal', 'discount', 'tax', 'total'];
-        const actual = Object.fromEntries(await Promise.all(amounts.map(async name => {
-          const text = await webdriver(`${await element(session, `#${name}`)}/text`);
-          assert.match(text, /^\d+\.\d{2}$/);
-          return [name, Number(text)];
-        })));
         const expected = correctTotals(quantity, flags);
-        assert.equal(actual.subtotal, expected.subtotal);
-        assert.equal(actual.discount, expected.discount);
-        try {
-          assert.equal(actual.total, expected.total);
-        } catch (error) {
-          assert.ok(flagNames.every(name => flags[name]), error.message);
-          mismatches.push({quantity, expected: expected.total, actual: actual.total});
+        const result = await runTest(checkout, {
+          connector, targetUrl: browserCartUrl.href, trustedOrigins: [browserCartUrl.origin],
+          dataset: {quantity, expectedSubtotal: expected.subtotal, expectedDiscount: expected.discount,
+            expectedTotal: expected.total, expectedTax: expected.tax},
+          flags, screenshotDirectory,
+        });
+        assert.notEqual(result.status, 'error', result.errorMessage);
+        if (result.status === 'passed') {
+          passes += 1;
+          assert.equal(result.steps.length, checkout.steps.length);
+          assert.equal(result.screenshotPath, null);
+        } else {
+          assert.equal(result.errorCode, 'ASSERTION_FAILED');
+          assert.ok(flagNames.every(name => flags[name]), result.errorMessage);
+          assert.equal(checkout.steps[result.failedStepIndex].selector, '#total');
+          assert.equal(result.expected, expected.total);
+          assert.ok(result.screenshotPath, result.screenshotError);
+          const screenshot = await readFile(result.screenshotPath);
+          assert.equal(screenshot.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+          mismatches.push({quantity, expected: result.expected, actual: result.actual});
+          t.diagnostic(`Failure screenshot: ${result.screenshotPath}`);
         }
-        const overcharge = flagNames.every(name => flags[name]) ? quantity * 18 : 0;
-        assert.equal(actual.tax, expected.tax + overcharge);
-        assert.equal(actual.total - expected.total, overcharge);
       }
+      assert.equal(passes, 14);
       assert.deepEqual(mismatches, [
         {quantity: 1, expected: 1062, actual: 1080},
         {quantity: 5, expected: 5310, actual: 5400},
       ]);
-      t.diagnostic(`Correct totals in ${executions.length - mismatches.length}/${executions.length} browser cases`);
+      t.diagnostic(`Correct totals in ${passes}/${executions.length} browser cases`);
       for (const item of mismatches) {
         t.diagnostic(`All flags enabled, quantity ${item.quantity}, expected ${item.expected}, observed ${item.actual}`);
       }
     } finally {
-      try {
-        if (session) await webdriver(session, 'DELETE');
-      } finally {
-        await flagsmith.restoreSnapshot(original);
-        assert.deepEqual(await flagsmith.captureSnapshot(environment.id), original);
-        await checkProbe(originalStates);
-      }
+      await flagsmith.restoreSnapshot(original);
+      assert.deepEqual(await flagsmith.captureSnapshot(environment.id), original);
+      await checkProbe(originalStates);
     }
+    const status = await fetch(`${seleniumUrl.replace(/\/$/, '')}/status`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(status.status, 200);
+    const {value} = await status.json();
+    assert.equal(value.ready, true);
+    assert.ok(value.nodes.every(node => node.slots.every(slot => slot.session === null)));
   });

@@ -210,7 +210,8 @@ async function guardedNavigation(driver, origins) {
 }
 
 function isDocumentTransition(error) {
-  return /Cannot find context with specified id|no such node|stale element reference/i.test(error.message);
+  return /Cannot find context with specified id|Node with given id does not belong to the document|no such node|stale element reference/i
+    .test(error.message);
 }
 
 function browserSession(driver, {origins, navigation, waitTimeoutMs, pageLoadTimeoutMs, commandTimeoutMs}) {

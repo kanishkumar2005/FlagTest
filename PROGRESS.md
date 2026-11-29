@@ -1,10 +1,54 @@
 # FlagTest progress
 
+## 2026-11-29 · Module 5 verified
+
+`daemon/engine/interpreter.js` validates all seven actions with Zod, resolves relative URLs against an explicitly trusted target, and substitutes dataset and flag values before opening a browser. A full placeholder preserves its value type. Embedded placeholders interpolate into text. Unknown actions, extra fields, unresolved variables, and external navigation destinations are rejected before execution.
+
+`runTest(definition, options)` takes `targetUrl`, `trustedOrigins`, `dataset`, and `flags`. The optional `connector` sets the remote browser configuration. Set `screenshotDirectory` to persist artifacts in a caller-managed location. The default is a directory under the system temporary directory.
+
+Results include the overall and per-step status, a zero-based failed step index, timed durations, expected and actual assertion values, an error message and code, and the failure screenshot path when available. Assertion mismatches return `failed`, and invalid tests, browser errors, and timeouts return `error`.
+
+The sample definition in `examples/checkout.test.json` uses `waitFor` with `text: "Checkout calculated."`. The cart initially renders the same status element with different text. Expected totals come from the independent calculation in the cart test fixture.
+
+### Regression results
+
+All 24 tests passed on Node.js 24.22.3. The cart matrix used a fresh remote Chrome session for each of the 16 executions. Fourteen passed and two returned numeric assertion failures with PNG screenshots.
+
+| Quantity | Expected total | Actual total |
+| ---: | ---: | ---: |
+| 1 | 1062.00 | 1080.00 |
+| 5 | 5310.00 | 5400.00 |
+
+Both failures occurred with all three flags enabled. The test verified restoration through the Management API and app probe, then confirmed the Selenium slot was empty. The full regression also exercised validation, typed substitution, text and existence failures, malformed numeric output, timeouts, origin restrictions, and browser cleanup. The connector retries Chrome's transient stale-document responses while waiting after a page transition.
+
+Module 6 is pending. Reverify the BiDi browser tests when changing the pinned Selenium or Chrome version.
+
+### Test commands
+
+Install the daemon dependencies with Node.js 24.22.1 or later in the Node 24 line. Start the Compose infrastructure and sample app, then run the following from the repository root.
+
+```sh
+npm ci --prefix daemon
+set -a
+. ./.env
+set +a
+node --test --test-concurrency=1 daemon/test/combinations.test.js daemon/test/flagsmith.integration.test.js daemon/test/interpreter.test.js daemon/test/interpreter.integration.test.js sample-app/test/cart.integration.test.js
+```
+
+Run the connector suite from the Compose network to make the two redirect fixtures reachable from Chrome.
+
+```sh
+docker run --rm --network flagtest_flagtest --name flagtest-connector-fixture \
+  -v "$PWD:/workspace:ro" -w /workspace \
+  -e SELENIUM_URL=http://selenium:4444 -e SELENIUM_FIXTURE_HOST=flagtest-connector-fixture \
+  node:24-bookworm-slim node --test daemon/test/selenium.integration.test.js
+```
+
 ## 2026-11-29 · Module 4 verified
 
 `daemon/services/selenium.js` opens headless Chrome sessions on the existing remote Grid using `selenium-webdriver` `4.54.0`. Clients use `withSession({trustedOrigins}, callback)`, which closes each created session in a `finally` block. The session supports navigation, CSS lookup, click, clear and type, text and attribute retrieval, visible-element and exact-text waits, and PNG screenshots. Configure the Grid URL and command, page-load, and wait timeouts in `.env`.
 
-WebDriver BiDi blocks browser requests outside the exact trusted origins, including redirects. Navigation, input and DOM reads use BiDi so Chrome can continue or reject intercepted requests while a command is active. The connector reports browser and transport errors separately from caller assertions. [Selenium BiDi network interception](https://www.selenium.dev/documentation/guides/network/)
+WebDriver BiDi intercepts HTTP(S) requests and blocks navigation and redirects outside the exact trusted origins. Navigation, input and DOM reads use BiDi so Chrome can continue or reject intercepted requests while a command is active. The connector reports browser and transport errors separately from caller assertions. [Selenium BiDi network interception](https://www.selenium.dev/documentation/guides/network/)
 
 Verified all four connector tests on Node.js 24.22.3 and Selenium Standalone Chrome 4.54.0. The app status element existed before checkout, and the exact-text wait timed out until the submit completed. The tests captured a PNG, confirmed the Grid slot was empty after assertion and browser-operation failures, checked remote command timeout reporting, and verified the blocked redirect destination received zero requests.
 
@@ -177,15 +221,14 @@ The initial workspace and tooling checks are recorded below. See [AGENTS.md](AGE
 │   ├── package.json
 │   ├── package-lock.json
 │   ├── engine/
-│   │   └── combinations.js
+│   │   ├── combinations.js
+│   │   └── interpreter.js
 │   ├── services/
 │   │   ├── flagsmith.js
 │   │   └── selenium.js
 │   ├── src/
 │   │   ├── server.js
 │   │   ├── routes/
-│   │   ├── test-schema.js
-│   │   ├── test-interpreter.js
 │   │   ├── orchestrator.js
 │   │   └── store.js
 │   ├── public/
