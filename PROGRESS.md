@@ -1,5 +1,32 @@
 # FlagTest progress
 
+## 2026-11-29 · Module 10 verified
+
+[README.md](README.md) documents Compose installation, isolated Flagsmith setup, the browser and REST demos, the architecture, the JSON format, recovery, and operating limits. It includes two screenshots captured from the live dashboard run. [The two-minute submission script](docs/demo-script.md) follows the same run. Original FlagTest code carries the [MIT License](LICENSE). Dependencies retain their upstream licenses. Git ignores local credentials, databases, recovery snapshots, and generated runtime artifacts.
+
+The final Node.js 24.22.3 regression suite passed all 42 tests with no skips. The live HTTP, orchestration, and cart tests each reproduced 14 passing cases and two checkout assertion failures. All three completed with verified restoration and no unexpected infrastructure errors. A separate browser run verified that changing selected flags updates the execution estimate and that the dashboard cancels a running job while preserving partial progress and restoring flags.
+
+Gitleaks reported no findings in the staged release files or Git history. An exact comparison found none of the five local credential values in tracked files or reachable Git objects. The final Management API readback confirmed all three demo flags were disabled with null values, matching the original configuration, and no recovery snapshots were pending. The dashboard and API are intended for a trusted local deployment with one daemon per data volume.
+
+To repeat the regression with a configured and running Compose stack, install the daemon dependencies under Node.js 24 and run the tests sequentially on the Compose network.
+
+```sh
+npm ci --prefix daemon
+mkdir -p artifacts
+set -a
+. ./.env
+set +a
+docker run --rm --network flagtest_flagtest --name flagtest-final-tests --user "$(id -u):$(id -g)" \
+  -v "$PWD:/workspace:ro" -v "$PWD/artifacts:/workspace/artifacts" -w /workspace \
+  -e FLAGSMITH_BASE_URL=http://flagsmith:8000 -e FLAGSMITH_MANAGEMENT_KEY \
+  -e FLAGSMITH_TEST_ENVIRONMENTS -e FLAGSMITH_TEST_ENVIRONMENT_KEY \
+  -e SAMPLE_APP_BASE_URL=http://sample-app:3000 -e SELENIUM_URL=http://selenium:4444 \
+  -e SELENIUM_FIXTURE_HOST=flagtest-final-tests -e FLAGTEST_API_URL=http://flagtest:3001 \
+  -e FLAGTEST_ARTIFACT_DIR=/workspace/artifacts/final-regression \
+  node:24-bookworm-slim node --test --test-concurrency=1 --test-reporter=spec \
+  daemon/test/*.test.js sample-app/test/cart.integration.test.js
+```
+
 ## 2026-11-29 · Module 8 verified
 
 The dashboard is served at `http://127.0.0.1:3001/` by the existing Express daemon. Its HTML, CSS, and vanilla JavaScript use locally served Bootstrap and Chart.js. The dashboard shows service readiness, allowlisted environments, editable flag candidate arrays, JSON test instructions and input datasets, live progress and cancellation, the flag interaction matrix, assertion details, failure screenshots, restoration status, and job history. The daemon serves the static assets under a same-origin content security policy.

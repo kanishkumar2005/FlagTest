@@ -16,6 +16,7 @@ The host endpoint is `http://127.0.0.1:3001`. Compose containers on the trusted 
 
 | Method and path | Successful response |
 | --- | --- |
+| `GET /` | `200` with the same-origin dashboard HTML. |
 | `GET /health` | `200` with `{"status":"ok"}` when the database is ready. |
 | `GET /api/connections` | `200` with `flagsmith.connected`, `selenium.connected`, and `recoveryEnvironmentIds`. The Selenium field reflects Grid readiness to take a session. |
 | `GET /api/projects` | `200` with `projects`, an array of objects with numeric `id` and `name`. |

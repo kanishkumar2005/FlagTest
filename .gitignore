@@ -3,3 +3,17 @@
 !.env.example
 node_modules/
 /artifacts/
+
+# Runtime data
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+recovery/
+/coverage/
+
+# Local credentials
+*.key
+*.pem
