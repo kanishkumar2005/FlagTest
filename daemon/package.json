@@ -1,0 +1,11 @@
+{
+  "name": "flagtest-daemon",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=24.22.1"
+  },
+  "dependencies": {
+    "selenium-webdriver": "4.54.0"
+  }
+}

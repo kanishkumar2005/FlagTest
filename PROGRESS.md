@@ -1,5 +1,15 @@
 # FlagTest progress
 
+## 2026-11-29 · Module 4 verified
+
+`daemon/services/selenium.js` opens headless Chrome sessions on the existing remote Grid using `selenium-webdriver` `4.54.0`. Clients use `withSession({trustedOrigins}, callback)`, which closes each created session in a `finally` block. The session supports navigation, CSS lookup, click, clear and type, text and attribute retrieval, visible-element and exact-text waits, and PNG screenshots. Configure the Grid URL and command, page-load, and wait timeouts in `.env`.
+
+WebDriver BiDi blocks browser requests outside the exact trusted origins, including redirects. Navigation, input and DOM reads use BiDi so Chrome can continue or reject intercepted requests while a command is active. The connector reports browser and transport errors separately from caller assertions. [Selenium BiDi network interception](https://www.selenium.dev/documentation/guides/network/)
+
+Verified all four connector tests on Node.js 24.22.3 and Selenium Standalone Chrome 4.54.0. The app status element existed before checkout, and the exact-text wait timed out until the submit completed. The tests captured a PNG, confirmed the Grid slot was empty after assertion and browser-operation failures, checked remote command timeout reporting, and verified the blocked redirect destination received zero requests.
+
+The host's Node.js 18 is below the Selenium package minimum. Use Node.js 24.22.1 or later in the Node 24 line. The redirect fixture was run from a Node test container on the same Compose network as Grid.
+
 ## 2026-11-29 · Early Module 9 sample cart verified
 
 The Express cart in `sample-app/` serves the shopping form and checkout results on port 3000. Each page load, checkout, and effective-flag probe reads current states from `GET /api/v1/flags/` using only the `FlagTest Testing` SDK environment key. Responses use `Cache-Control: no-store`, and the app returns a checkout error if it cannot read the flags. The Flagsmith image remains pinned to `2.295.2`. [Flagsmith Flags API](https://docs.flagsmith.com/integrating-with-flagsmith/flagsmith-api-overview)
@@ -34,7 +44,7 @@ node --test --test-concurrency=1 daemon/test/combinations.test.js daemon/test/fl
 
 The live cart test passed. The page returned HTTP 200, an invalid quantity returned HTTP 400, and the flag probe matched all eight combinations. Remote Chrome produced correct totals in 14 of 16 cases. Only the two cases with all three flags enabled produced the documented overcharge. The test restored the original configuration and verified it through both the Management API and the app probe.
 
-All eight generator tests and five connector tests passed again. PostgreSQL, Flagsmith, Selenium, and the sample cart reported healthy. Module 4 and the daemon-driven run, screenshots, and reporting remain pending.
+All eight generator tests and five Flagsmith connector tests passed again. PostgreSQL, Flagsmith, Selenium, and the sample cart reported healthy. The daemon-driven run and reporting remain pending.
 
 ## 2026-11-29 · Module 3 verified
 
