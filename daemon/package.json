@@ -2,10 +2,14 @@
   "name": "flagtest-daemon",
   "version": "1.0.0",
   "private": true,
+  "scripts": {
+    "start": "node src/server.js"
+  },
   "engines": {
     "node": "^24.22.1"
   },
   "dependencies": {
+    "express": "5.3.0",
     "selenium-webdriver": "4.54.0",
     "zod": "4.6.7"
   }

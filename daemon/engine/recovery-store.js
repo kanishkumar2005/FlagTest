@@ -1,7 +1,7 @@
 'use strict';
 
 const {randomUUID} = require('node:crypto');
-const {link, lstat, mkdir, open, readFile, unlink} = require('node:fs/promises');
+const {link, lstat, mkdir, open, readFile, readdir, unlink} = require('node:fs/promises');
 const {join} = require('node:path');
 
 async function syncDirectory(directory) {
@@ -17,6 +17,19 @@ function createRecoveryStore(directory) {
   const pathFor = id => join(directory, `environment-${id}.json`);
 
   return {
+    async list() {
+      try {
+        const names = await readdir(directory);
+        return names.flatMap(name => {
+          const match = /^environment-([1-9]\d*)\.json$/.exec(name);
+          const id = Number(match?.[1]);
+          return Number.isSafeInteger(id) ? [id] : [];
+        }).sort((a, b) => a - b);
+      } catch (error) {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+      }
+    },
     async has(id) {
       try {
         await lstat(pathFor(id));

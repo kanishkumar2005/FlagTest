@@ -1,0 +1,22 @@
+[
+  {
+    "quantity": 1,
+    "expectedSubtotal": 1000,
+    "$cases": [
+      {"when": {"discount_enabled": true, "tax_enabled": true}, "values": {"expectedDiscount": 100, "expectedTax": 162, "expectedTotal": 1062}},
+      {"when": {"discount_enabled": true, "tax_enabled": false}, "values": {"expectedDiscount": 100, "expectedTax": 0, "expectedTotal": 900}},
+      {"when": {"discount_enabled": false, "tax_enabled": true}, "values": {"expectedDiscount": 0, "expectedTax": 180, "expectedTotal": 1180}},
+      {"when": {"discount_enabled": false, "tax_enabled": false}, "values": {"expectedDiscount": 0, "expectedTax": 0, "expectedTotal": 1000}}
+    ]
+  },
+  {
+    "quantity": 5,
+    "expectedSubtotal": 5000,
+    "$cases": [
+      {"when": {"discount_enabled": true, "tax_enabled": true}, "values": {"expectedDiscount": 500, "expectedTax": 810, "expectedTotal": 5310}},
+      {"when": {"discount_enabled": true, "tax_enabled": false}, "values": {"expectedDiscount": 500, "expectedTax": 0, "expectedTotal": 4500}},
+      {"when": {"discount_enabled": false, "tax_enabled": true}, "values": {"expectedDiscount": 0, "expectedTax": 900, "expectedTotal": 5900}},
+      {"when": {"discount_enabled": false, "tax_enabled": false}, "values": {"expectedDiscount": 0, "expectedTax": 0, "expectedTotal": 5000}}
+    ]
+  }
+]

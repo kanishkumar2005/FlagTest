@@ -108,6 +108,46 @@ services:
       start_period: 10s
       retries: 8
 
+  flagtest:
+    profiles: [daemon]
+    build:
+      context: .
+      dockerfile: daemon/Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 45s
+    environment:
+      FLAGTEST_HOST: 0.0.0.0
+      FLAGTEST_PORT: '3001'
+      FLAGTEST_DATABASE_PATH: /data/flagtest.sqlite
+      FLAGTEST_ARTIFACT_DIR: /data/artifacts
+      FLAGTEST_TRUSTED_ORIGINS: ${FLAGTEST_TRUSTED_ORIGINS:-http://sample-app:3000}
+      FLAGTEST_CART_URL: ${FLAGTEST_CART_URL:-http://sample-app:3000/}
+      FLAGSMITH_BASE_URL: http://flagsmith:8000
+      FLAGSMITH_MANAGEMENT_KEY: ${FLAGSMITH_MANAGEMENT_KEY:-}
+      FLAGSMITH_TEST_ENVIRONMENTS: ${FLAGSMITH_TEST_ENVIRONMENTS:-}
+      FLAGSMITH_TIMEOUT_MS: ${FLAGSMITH_TIMEOUT_MS:-5000}
+      SELENIUM_URL: http://selenium:4444
+      SELENIUM_COMMAND_TIMEOUT_MS: ${SELENIUM_COMMAND_TIMEOUT_MS:-20000}
+      SELENIUM_PAGE_LOAD_TIMEOUT_MS: ${SELENIUM_PAGE_LOAD_TIMEOUT_MS:-10000}
+      SELENIUM_WAIT_TIMEOUT_MS: ${SELENIUM_WAIT_TIMEOUT_MS:-5000}
+    ports:
+      - '127.0.0.1:3001:3001'
+    volumes:
+      - flagtest-data:/data
+    networks:
+      - flagtest
+    depends_on:
+      flagsmith:
+        condition: service_healthy
+      selenium:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3001/health').then(response => process.exit(response.ok ? 0 : 1))"]
+      interval: 5s
+      timeout: 4s
+      start_period: 10s
+      retries: 8
+
 networks:
   flagtest:
   database:
@@ -115,3 +155,4 @@ networks:
 
 volumes:
   flagsmith-postgres:
+  flagtest-data:

@@ -1,0 +1,13 @@
+**
+!daemon/
+!daemon/package.json
+!daemon/package-lock.json
+!daemon/engine/
+!daemon/engine/**
+!daemon/services/
+!daemon/services/**
+!daemon/src/
+!daemon/src/**
+!examples/
+!examples/checkout.test.json
+!examples/cart-datasets.json

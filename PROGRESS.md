@@ -1,5 +1,23 @@
 # FlagTest progress
 
+## 2026-11-29 · Module 7 verified
+
+FlagTest runs as an Express service on `127.0.0.1:3001`. It uses Node.js 24 and the built-in `node:sqlite` module. The `jobs` and `test_results` tables store validated configuration, progress, execution and step results, restoration status, timestamps, and opaque screenshot IDs. Prepared statements bind query parameters, and each execution result is committed together with its progress update.
+
+The daemon returns HTTP 202 after persisting and queuing a valid submission. It runs jobs sequentially through the existing engine. At startup, it finalizes interrupted running and queued jobs, preserves partial results, and leaves recovery snapshots in place. The recovery API clears a snapshot after verified restoration. The `flagtest-data` volume stores SQLite, screenshots, and recovery snapshots under `/data`.
+
+See [the API reference](docs/api.md) for startup, routes, response formats, and recovery. The local daemon and sample cart are running.
+
+### Verification
+
+Live HTTP job `236d8880-b214-41e6-a74a-7d8b9c454ae7` was submitted directly from `GET /api/examples/cart`. The API returned 202, exposed running progress, and returned all 16 execution results with 14 passes, two assertion failures, and zero infrastructure errors. Both failure PNGs were retrieved through the artifact endpoint, and the original flags were restored.
+
+After restarting only the FlagTest container, the same completed job, all results, and both PNGs were available. A direct SQLite read confirmed one job and 16 results and found no administrative key in their stored records. Separate tests cover invalid and oversized requests, missing jobs, cancellation, interrupted jobs, recovery blocking, environment and origin restrictions, and artifact traversal and symlink protection.
+
+All 41 tests passed on Node.js 24.22.3, including the 35 prior regressions, five deterministic API and SQLite tests, and the live HTTP matrix. A separate post-restart HTTP test also passed. To include the live HTTP test in the shared-network command below, start FlagTest and pass `-e FLAGTEST_API_URL=http://flagtest:3001` to the test container.
+
+The queue is process-local and supported with one daemon per data volume. Module 8 is pending.
+
 ## 2026-11-29 · Module 6 verified
 
 `daemon/engine/orchestrator.js` exports `createOrchestrationEngine` and `createMemoryJobRegistry`. The engine provides `createJob`, `runJob`, `getJobStatus`, `getJobResults`, `cancelJob`, and `recoverEnvironment`. The registry uses `insert`, `get`, and `updateReport` so Module 7 can supply a SQLite implementation.
@@ -29,7 +47,7 @@ Both failures occurred with all three flags enabled. The Management API returned
 
 All 35 tests passed on Node.js 24.22.3, including 24 earlier regression tests, ten deterministic engine tests, and the new live matrix. The engine tests cover invalid configurations, limits, lock contention, cancellation, Selenium readiness, propagation timeout, partial-write restoration, and recovery after a simulated restart.
 
-Module 7 is pending. A process restart clears the in-memory job registry, while screenshots and unresolved recovery records remain on disk.
+Module 6 verified the engine with its in-memory registry. The Module 7 service supplies the SQLite registry.
 
 To reproduce, install the daemon dependencies using Node.js 24, start the Compose demo, and run the suite from the shared network. Run the test files sequentially so the live suites can reuse the dedicated testing environment and one Chrome slot.
 
@@ -244,7 +262,7 @@ The initial workspace and tooling checks are recorded below. See [AGENTS.md](AGE
 
 ## Infrastructure prerequisites and known issues
 
-- Target Node.js 24 LTS in the application containers and use it for host-side development when needed. Node 18 is end of life, and `better-sqlite3` targets supported Node releases. Verify dependency installation and a SQLite smoke test in the chosen image. [Node.js releases](https://nodejs.org/en/about/previous-releases) · [better-sqlite3 installation](https://github.com/WiseLibs/better-sqlite3#installation)
+- Use the Node.js 24 line pinned in `.nvmrc`. The daemon uses the built-in `node:sqlite` module and needs no native SQLite package. [Node.js releases](https://nodejs.org/en/about/previous-releases) · [Node.js SQLite documentation](https://nodejs.org/api/sqlite.html)
 - Docker commands and Git metadata writes may require host permission because of sandbox restrictions.
 - Publish Flagsmith, Selenium, and the two local application endpoints on loopback. Leave PostgreSQL on the Compose network to avoid the host's port 5432 conflict. Verify pinned image pulls, health checks, and disk headroom in Module 1. [Flagsmith Docker guide](https://docs.flagsmith.com/deployment-self-hosting/hosting-guides/docker)
 - Available memory is tight for Chrome, Flagsmith, and PostgreSQL together. Start with a single Chrome session at a time and configure Selenium's documented `2g` shared-memory limit. Check actual container resource use during the smoke run. [Selenium Standalone Chrome](https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docs/docker-hub/standalone-chrome.md)
@@ -264,7 +282,8 @@ The initial workspace and tooling checks are recorded below. See [AGENTS.md](AGE
 ├── docs/
 │   └── api.md
 ├── examples/
-│   └── checkout.test.json
+│   ├── checkout.test.json
+│   └── cart-datasets.json
 ├── daemon/
 │   ├── Dockerfile
 │   ├── package.json
@@ -279,9 +298,11 @@ The initial workspace and tooling checks are recorded below. See [AGENTS.md](AGE
 │   │   ├── flagsmith.js
 │   │   └── selenium.js
 │   ├── src/
-│   │   ├── server.js
-│   │   ├── routes/
-│   │   └── store.js
+│   │   ├── app.js
+│   │   ├── case-datasets.js
+│   │   ├── job-queue.js
+│   │   ├── job-registry.js
+│   │   └── server.js
 │   ├── public/
 │   └── test/
 └── sample-app/
@@ -292,7 +313,7 @@ The initial workspace and tooling checks are recorded below. See [AGENTS.md](AGE
     └── test/
 ```
 
-SQLite and screenshots will live in a persistent runtime volume. Create files when their modules need them.
+SQLite, screenshots, and recovery snapshots live in a persistent runtime volume.
 
 ## Implementation plan
 

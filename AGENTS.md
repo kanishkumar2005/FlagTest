@@ -13,7 +13,7 @@ FlagTest is a standalone, open-source daemon for the WeMakeDevs Flagsmith hackat
 | Sample application | 3000 | Express shopping cart and test-only effective-flag probe |
 
 - The dashboard uses only the FlagTest REST API. FlagTest reads and writes environment-level flag states through the Flagsmith Management API using native `fetch`. The target consumes flags through its own Flagsmith integration. Selenium runs browser steps through WebDriver.
-- Use JavaScript on Node.js 24, with the verified patch release in `.nvmrc`. Use Express, `selenium-webdriver`, `better-sqlite3`, and Zod. Build the dashboard with HTML, CSS, vanilla JavaScript, Bootstrap, and Chart.js. Use Docker Compose and Git. Keep dependencies minimal and exclude React, TypeScript, Kubernetes, and Redis.
+- Use JavaScript on Node.js 24, with the verified patch release in `.nvmrc`. Use Express, `selenium-webdriver`, the built-in `node:sqlite` module, and Zod. Build the dashboard with HTML, CSS, vanilla JavaScript, Bootstrap, and Chart.js. Use Docker Compose and Git. Keep dependencies minimal and exclude React, TypeScript, Kubernetes, and Redis.
 - Keep the target application language-independent. It needs a testable web interface and an application-level way for FlagTest to verify the effective flags for the tested context.
 
 ## Development and verification
@@ -33,6 +33,7 @@ FlagTest is a standalone, open-source daemon for the WeMakeDevs Flagsmith hackat
 - Classify assertion failures separately from infrastructure failures. Persist each result with its flag combination and dataset. Capture a failure screenshot when a session is available, and always attempt to close the session.
 - Restore and verify original flags after success, failure, or cancellation. Keep a failed restoration visible and hold the environment for recovery. Retain and reconcile recovery snapshots before allowing new writes to affected environments.
 - Run one engine process per artifact directory. Keep the orchestration API independent of Express and the dashboard. Store job state through the registry interface and place screenshots and recovery records in the configured persistent artifact directory.
+- The daemon persists job progress and result rows in the same SQLite transaction. Validate local API inputs and serve screenshots through their recorded job and artifact IDs. Keep the recovery snapshots on the persistent data volume and finalize interrupted jobs at startup.
 
 ## Demo acceptance
 
