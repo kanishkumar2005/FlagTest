@@ -1,5 +1,13 @@
 # FlagTest progress
 
+## 2026-11-29 · Module 3 verified
+
+`daemon/engine/combinations.js` exports `countExecutions(input)` and `generateExecutions(input, {maxExecutions})`. The generator supports Boolean and other JSON candidates with a default limit of 256 executions. It checks the full count before allocating execution records. Each record has a repeatable ID, a flag configuration, and a copied dataset. Order follows the flag and candidate order supplied by the caller, with datasets changing fastest.
+
+An empty flag object runs each dataset once. An omitted dataset list supplies one empty dataset, and an explicit empty list generates zero executions. The demo input of three Boolean flags and two datasets generates eight flag configurations and sixteen execution records.
+
+All eight unit tests passed with the Node.js built-in test runner. They cover invalid and oversized inputs, deterministic ordering, nested JSON values, empty selections, and custom execution limits.
+
 ## 2026-11-29 · Module 2 verified
 
 The local Flagsmith `2.295.2` instance has a dedicated `FlagTest Local` organization, the `FlagTest Demo` project, and the `FlagTest Testing` environment. The project has one environment and three standard Boolean flags, `discount_enabled`, `tax_enabled`, and `new_checkout`. Each flag is disabled with a null value after verification.
@@ -43,7 +51,7 @@ All five tests passed. The live suite authenticated, traversed three pages of fe
 ### Pending and known issues
 
 - The flag update path is documented as experimental. Recheck it when upgrading Flagsmith. Its write operations require an environment without mandatory change requests. This connector targets environment defaults. [Flagsmith flag update documentation](https://docs.flagsmith.com/managing-flags/updating-flags)
-- Module 3 is pending. Job locking and durable snapshot storage are planned for the orchestration module.
+- Job locking and durable snapshot storage are planned for the orchestration module.
 
 ## 2026-11-28 · Module 1 verified
 
@@ -122,13 +130,14 @@ The initial workspace and tooling checks are recorded below. See [AGENTS.md](AGE
 │   ├── Dockerfile
 │   ├── package.json
 │   ├── package-lock.json
+│   ├── engine/
+│   │   └── combinations.js
 │   ├── services/
 │   │   ├── flagsmith.js
 │   │   └── selenium.js
 │   ├── src/
 │   │   ├── server.js
 │   │   ├── routes/
-│   │   ├── combinations.js
 │   │   ├── test-schema.js
 │   │   ├── test-interpreter.js
 │   │   ├── orchestrator.js
