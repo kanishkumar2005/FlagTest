@@ -1,5 +1,41 @@
 # FlagTest progress
 
+## 2026-11-29 · Early Module 9 sample cart verified
+
+The Express cart in `sample-app/` serves the shopping form and checkout results on port 3000. Each page load, checkout, and effective-flag probe reads current states from `GET /api/v1/flags/` using only the `FlagTest Testing` SDK environment key. Responses use `Cache-Control: no-store`, and the app returns a checkout error if it cannot read the flags. The Flagsmith image remains pinned to `2.295.2`. [Flagsmith Flags API](https://docs.flagsmith.com/integrating-with-flagsmith/flagsmith-api-overview)
+
+### Run the sample cart
+
+Set `FLAGSMITH_TEST_ENVIRONMENT_KEY` in the local `.env` to the SDK key for the dedicated environment. Start the sample from the repository root.
+
+```sh
+docker compose up -d --build --wait sample-app
+curl --fail --silent --show-error http://127.0.0.1:3000/__test/flags
+```
+
+Open `http://127.0.0.1:3000/` on the host. Selenium reaches it at `http://sample-app:3000/` over the shared `flagtest` network. Explicitly starting `sample-app` activates the optional `demo` profile, so the original infrastructure startup still works before demo provisioning. Compose enables the test probe for the local demo. Set `SAMPLE_APP_ENABLE_TEST_ENDPOINT=false` in `.env` and recreate the cart to disable it. [Docker Compose profiles](https://docs.docker.com/compose/how-tos/profiles/)
+
+The probe returns a `flags` object containing the three named Boolean states. The cart exposes the stable IDs `quantity`, `checkout`, `subtotal`, `discount`, `tax`, `total`, and `status`.
+
+### Deliberate bug
+
+The fixed unit price is 1000. The correct checkout subtracts a 10% discount when enabled and applies 18% tax to the discounted subtotal when enabled. The alternate checkout uses the original subtotal as the tax base, so an overcharge appears only when `discount_enabled`, `tax_enabled`, and `new_checkout` are all enabled. With quantity 1, the correct total is 1062.00 and the alternate checkout shows 1080.00. With quantity 5, the totals are 5310.00 and 5400.00.
+
+### Re-run the live check
+
+The cart integration test uses remote Chrome to submit the form for eight flag configurations and two quantities, then compares displayed totals against the correct calculation. It checks the app's effective flags for each combination and restores the original enabled states and configuration values in cleanup. Run the two live suites sequentially because both update the same test environment.
+
+```sh
+set -a
+. ./.env
+set +a
+node --test --test-concurrency=1 daemon/test/combinations.test.js daemon/test/flagsmith.integration.test.js sample-app/test/cart.integration.test.js
+```
+
+The live cart test passed. The page returned HTTP 200, an invalid quantity returned HTTP 400, and the flag probe matched all eight combinations. Remote Chrome produced correct totals in 14 of 16 cases. Only the two cases with all three flags enabled produced the documented overcharge. The test restored the original configuration and verified it through both the Management API and the app probe.
+
+All eight generator tests and five connector tests passed again. PostgreSQL, Flagsmith, Selenium, and the sample cart reported healthy. Module 4 and the daemon-driven run, screenshots, and reporting remain pending.
+
 ## 2026-11-29 · Module 3 verified
 
 `daemon/engine/combinations.js` exports `countExecutions(input)` and `generateExecutions(input, {maxExecutions})`. The generator supports Boolean and other JSON candidates with a default limit of 256 executions. It checks the full count before allocating execution records. Each record has a repeatable ID, a flag configuration, and a copied dataset. Order follows the flag and candidate order supplied by the caller, with datasets changing fastest.
@@ -148,7 +184,8 @@ The initial workspace and tooling checks are recorded below. See [AGENTS.md](AGE
     ├── Dockerfile
     ├── package.json
     ├── package-lock.json
-    └── src/
+    ├── src/
+    └── test/
 ```
 
 SQLite and screenshots will live in a persistent runtime volume. Create files when their modules need them.

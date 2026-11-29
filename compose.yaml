@@ -85,6 +85,29 @@ services:
       start_period: 20s
       retries: 12
 
+  sample-app:
+    profiles: [demo]
+    build: ./sample-app
+    restart: unless-stopped
+    environment:
+      SAMPLE_APP_HOST: 0.0.0.0
+      SAMPLE_APP_ENABLE_TEST_ENDPOINT: ${SAMPLE_APP_ENABLE_TEST_ENDPOINT:-true}
+      FLAGSMITH_BASE_URL: http://flagsmith:8000
+      FLAGSMITH_TEST_ENVIRONMENT_KEY: ${FLAGSMITH_TEST_ENVIRONMENT_KEY:-}
+    ports:
+      - '127.0.0.1:3000:3000'
+    networks:
+      - flagtest
+    depends_on:
+      flagsmith:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/health').then(response => process.exit(response.ok ? 0 : 1))"]
+      interval: 5s
+      timeout: 4s
+      start_period: 10s
+      retries: 8
+
 networks:
   flagtest:
   database:
