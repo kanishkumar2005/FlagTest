@@ -1,5 +1,50 @@
 # FlagTest progress
 
+## 2026-11-29 · Module 2 verified
+
+The local Flagsmith `2.295.2` instance has a dedicated `FlagTest Local` organization, the `FlagTest Demo` project, and the `FlagTest Testing` environment. The project has one environment and three standard Boolean flags, `discount_enabled`, `tax_enabled`, and `new_checkout`. Each flag is disabled with a null value after verification.
+
+The first local administrator was created through Flagsmith onboarding. An organization admin key named `FlagTest Management` authenticates the connector. The key and bootstrap credentials are in the local, Git-ignored `.env` file with mode `0600`. Use `.env.example` for the connector settings on another machine. [Self-hosted onboarding](https://docs.flagsmith.com/getting-started/run-locally-with-a-coding-agent) · [Management API authentication](https://docs.flagsmith.com/integrating-with-flagsmith/flagsmith-api-overview/management-api/authentication)
+
+### Connector
+
+- `checkConnection`, `getProjects`, `getEnvironments`, `getFlags`, and `getFlag` verify access and discover projects, environments, and flag states. The connector accepts numeric environment and feature IDs. The list shows scalar values. The individual flag and snapshot retain the value's wire type.
+- `updateFlag` accepts `{ enabled: true }`, `{ value: { type: 'integer', value: '0' } }`, or both fields. Use `value: null` to clear a value. `applyCombination` accepts an array of the same configurations with a `featureId` on each entry. It preloads originals, applies changes sequentially, and attempts rollback after a failed write. Any unrecovered flags are reported in the aggregate error.
+- `captureSnapshot` records the instance origin, environment ID and UUID, and each flag's enabled state and typed value. `restoreSnapshot` checks the snapshot's scope and verifies the original values through Management API readback. Writes require an explicit numeric allowlist and reject environments labelled production.
+
+### API contract
+
+The running schema is at `/api/v1/swagger.json`, linked by `/api/v1/docs/`. These operations were checked against that schema and exercised on the running instance.
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /api/v1/projects/` | Authenticate and list projects. |
+| `GET /api/v1/environments/?project={projectId}` | List project environments. The installed server requires the `project` query parameter. |
+| `GET /api/v1/projects/{projectId}/features/?environment={environmentId}` | List features and their environment defaults. |
+| `GET /api/__future__/environments/{environmentKey}/features/{featureId}/` | Read the enabled state and typed value from `environment_default`. |
+| `PATCH /api/__future__/environments/{environmentKey}/features/{featureId}/` | Update only the supplied default fields in `{ environment_default: { enabled, value } }`. |
+| `GET /api/v1/flags/` | Independently check effective values and enabled states with the SDK environment key. |
+
+Management requests send `Authorization: Api-Key <key>`. The SDK check sends `X-Environment-Key`. Provisioning used `POST /api/v1/auth/users/`, `POST /api/v1/organisations/`, and `POST /api/v1/organisations/{id}/master-api-keys/` with the setup user's token for authenticated onboarding steps. The isolated organization key created the project, its test environment, and the three project features through the corresponding create endpoints in the schema. [Management API explorer](https://docs.flagsmith.com/integrating-with-flagsmith/flagsmith-api-overview/management-api) · [Typed flag updates](https://docs.flagsmith.com/managing-flags/updating-flags)
+
+### Verification
+
+With the Module 1 stack running and demo settings populated in `.env`, run the live suite from the repository root.
+
+```sh
+set -a
+. ./.env
+set +a
+node --test daemon/test/flagsmith.integration.test.js
+```
+
+All five tests passed. The live suite authenticated, traversed three pages of features with a page size of one, flipped all three flags, checked both APIs, and restored enabled states and values. It round-tripped Boolean `false`, integer `0`, string `"0"`, and null. A later HTTP 400 forced a rollback of an earlier successful write. The suite also verified rejection of invalid credentials, missing and malformed feature IDs, and writes outside the allowlist. A local HTTP fixture verified timeout and network failure reporting.
+
+### Pending and known issues
+
+- The flag update path is documented as experimental. Recheck it when upgrading Flagsmith. Its write operations require an environment without mandatory change requests. This connector targets environment defaults. [Flagsmith flag update documentation](https://docs.flagsmith.com/managing-flags/updating-flags)
+- Module 3 is pending. Job locking and durable snapshot storage are planned for the orchestration module.
+
 ## 2026-11-28 · Module 1 verified
 
 `compose.yaml` follows the upstream combined Flagsmith service and one-off `migrate-db` startup pattern. It pins Flagsmith `2.295.2`, PostgreSQL `15.20-alpine`, and Selenium Standalone Chrome `4.54.0-20261124`. Flagsmith runs background tasks in-process using its documented `SEPARATE_THREAD` mode for this local stack. [Flagsmith Docker guide](https://docs.flagsmith.com/deployment-self-hosting/hosting-guides/docker) · [Upstream Compose file](https://github.com/Flagsmith/flagsmith/blob/v2.295.2/docker-compose.yml) · [Selenium release](https://github.com/SeleniumHQ/docker-selenium/releases/tag/4.54.0-20261124)
@@ -32,9 +77,8 @@ The migration job should exit with code `0`, and the three long-running services
 | Selenium | `/status` returned HTTP 200 with `value.ready: true`. A remote Chrome `158.0.8127.88` session opened `http://flagsmith:8000/version/`, read the expected version from the page, and closed with HTTP 200. |
 | Local credentials | Generated `.env` with mode `0600` and verified Git ignores it. |
 
-### Pending and known issues
+### Host resources
 
-- The stack is running. Module 2 remains pending. Complete Flagsmith onboarding and provision a dedicated test environment and Management API credentials when Module 2 begins.
 - The host had 1.9 GiB of RAM available, 3.7 GiB of its 4 GiB swap in use, and 18 GiB of disk free during verification. The smoke test passed with one Chrome session.
 
 ## 2026-11-28 · Preflight complete
@@ -57,7 +101,7 @@ The initial workspace and tooling checks are recorded below. See [AGENTS.md](AGE
 - Docker commands and Git metadata writes may require host permission because of sandbox restrictions.
 - Publish Flagsmith, Selenium, and the two local application endpoints on loopback. Leave PostgreSQL on the Compose network to avoid the host's port 5432 conflict. Verify pinned image pulls, health checks, and disk headroom in Module 1. [Flagsmith Docker guide](https://docs.flagsmith.com/deployment-self-hosting/hosting-guides/docker)
 - Available memory is tight for Chrome, Flagsmith, and PostgreSQL together. Start with a single Chrome session at a time and configure Selenium's documented `2g` shared-memory limit. Check actual container resource use during the smoke run. [Selenium Standalone Chrome](https://github.com/SeleniumHQ/docker-selenium/blob/trunk/docs/docker-hub/standalone-chrome.md)
-- Bootstrap a local Flagsmith organization and project, designate a test environment, and provision credentials for the daemon and sample app. The Management API credential stays with the daemon. The sample app reads flags with its environment key. Verify the management operations against the pinned instance's schema and plan for propagation delays in the target's cache or SDK. [Flagsmith API overview](https://docs.flagsmith.com/integrating-with-flagsmith/flagsmith-api-overview) · [Management API](https://docs.flagsmith.com/integrating-with-flagsmith/flagsmith-api-overview/management-api)
+- The Management API credential stays with the daemon. The sample app reads flags with its environment key. Plan for propagation delays in the target's cache or SDK. [Flagsmith API overview](https://docs.flagsmith.com/integrating-with-flagsmith/flagsmith-api-overview)
 
 ## Proposed repository layout
 
@@ -74,16 +118,16 @@ The initial workspace and tooling checks are recorded below. See [AGENTS.md](AGE
 │   └── api.md
 ├── examples/
 │   └── checkout.test.json
-├── flagtest/
+├── daemon/
 │   ├── Dockerfile
 │   ├── package.json
 │   ├── package-lock.json
+│   ├── services/
+│   │   ├── flagsmith.js
+│   │   └── selenium.js
 │   ├── src/
 │   │   ├── server.js
 │   │   ├── routes/
-│   │   ├── connectors/
-│   │   │   ├── flagsmith.js
-│   │   │   └── selenium.js
 │   │   ├── combinations.js
 │   │   ├── test-schema.js
 │   │   ├── test-interpreter.js
