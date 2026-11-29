@@ -2,6 +2,9 @@
   "name": "flagtest-sample-cart",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": "^24.22.1"
+  },
   "scripts": {
     "start": "node src/server.js"
   },

@@ -202,6 +202,10 @@ function createFlagsmithClient({
     }));
   }
 
+  async function checkWritableEnvironment(environmentId) {
+    await resolveEnvironment(environmentId, true);
+  }
+
   async function accessFlag(environment, featureId, patch) {
     const id = numericId(featureId, 'Feature ID');
     const path = `/api/__future__/environments/${environment.api_key}/features/${id}/`;
@@ -310,7 +314,7 @@ function createFlagsmithClient({
   }
 
   return {checkConnection, getProjects, getEnvironments, getFlags, getFlag, updateFlag,
-    applyCombination, captureSnapshot, restoreSnapshot};
+    applyCombination, captureSnapshot, restoreSnapshot, checkWritableEnvironment};
 }
 
 module.exports = {createFlagsmithClient, FlagsmithError};

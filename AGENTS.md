@@ -13,7 +13,7 @@ FlagTest is a standalone, open-source daemon for the WeMakeDevs Flagsmith hackat
 | Sample application | 3000 | Express shopping cart and test-only effective-flag probe |
 
 - The dashboard uses only the FlagTest REST API. FlagTest reads and writes environment-level flag states through the Flagsmith Management API using native `fetch`. The target consumes flags through its own Flagsmith integration. Selenium runs browser steps through WebDriver.
-- Use JavaScript on Node.js, Express, `selenium-webdriver`, `better-sqlite3`, and Zod. Build the dashboard with HTML, CSS, vanilla JavaScript, Bootstrap, and Chart.js. Use Docker Compose and Git. Keep dependencies minimal and exclude React, TypeScript, Kubernetes, and Redis.
+- Use JavaScript on Node.js 24, with the verified patch release in `.nvmrc`. Use Express, `selenium-webdriver`, `better-sqlite3`, and Zod. Build the dashboard with HTML, CSS, vanilla JavaScript, Bootstrap, and Chart.js. Use Docker Compose and Git. Keep dependencies minimal and exclude React, TypeScript, Kubernetes, and Redis.
 - Keep the target application language-independent. It needs a testable web interface and an application-level way for FlagTest to verify the effective flags for the tested context.
 
 ## Development and verification
@@ -29,9 +29,10 @@ FlagTest is a standalone, open-source daemon for the WeMakeDevs Flagsmith hackat
 - Validate all resolved JSON steps with Zod before opening a browser. Support `navigate`, `click`, `type`, `waitFor`, `assertText`, `assertExists`, and `assertNumber`, with dataset and flag placeholders. Keep the trusted origin list in server-side configuration and treat submitted values as data.
 - Use waits that match the target application's completed state. For the demo checkout, wait for the exact status text `Checkout calculated.`.
 - Cap the Cartesian product of flag values and datasets before mutating flags. Start with Boolean flag states and execute cases sequentially, with a fresh browser session per case.
-- Acquire an environment lock and durably save the original states and values before the first write. Poll the target's effective flag state with a deadline before starting its browser assertions. Use an application-level probe for the same flag context as the browser.
+- Acquire an environment lock and durably save the original states and values before the first write. Poll the target's effective flag state with a deadline before starting its browser assertions. Use an application-level probe for the same flag context as the browser. Report unverified propagation when the job has no probe.
 - Classify assertion failures separately from infrastructure failures. Persist each result with its flag combination and dataset. Capture a failure screenshot when a session is available, and always attempt to close the session.
-- Restore and verify original flags after success, failure, or cancellation. Keep a failed restoration visible and hold the environment for recovery. Reconcile interrupted jobs and their persisted snapshots before allowing new work on affected environments.
+- Restore and verify original flags after success, failure, or cancellation. Keep a failed restoration visible and hold the environment for recovery. Retain and reconcile recovery snapshots before allowing new writes to affected environments.
+- Run one engine process per artifact directory. Keep the orchestration API independent of Express and the dashboard. Store job state through the registry interface and place screenshots and recovery records in the configured persistent artifact directory.
 
 ## Demo acceptance
 

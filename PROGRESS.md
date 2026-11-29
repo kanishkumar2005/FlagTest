@@ -1,5 +1,54 @@
 # FlagTest progress
 
+## 2026-11-29 · Module 6 verified
+
+`daemon/engine/orchestrator.js` exports `createOrchestrationEngine` and `createMemoryJobRegistry`. The engine provides `createJob`, `runJob`, `getJobStatus`, `getJobResults`, `cancelJob`, and `recoverEnvironment`. The registry uses `insert`, `get`, and `updateReport` so Module 7 can supply a SQLite implementation.
+
+### Job and recovery behavior
+
+- A job supplies `targetUrl`, a numeric `environmentId`, named flag candidates, datasets, declarative `steps`, optional `probe`, and optional `maxExecutions` and `browser` timeouts. Boolean candidates set the enabled state. Object candidates can set `enabled` and a typed `value` or clear it with null. Unspecified fields use the original snapshot. The engine validates all substitutions and checks the job and operator execution limits before queuing.
+- The operator sets `FLAGTEST_TRUSTED_ORIGINS`, `FLAGSMITH_TEST_ENVIRONMENTS`, and `FLAGTEST_ARTIFACT_DIR`. The engine verifies service readiness, locks each environment, reuses the flag configuration across datasets, and serializes browser sessions. A failed assertion counts toward a completed job, while an infrastructure error ends the job and starts restoration. Running cancellation lets the current case finish and restores the flags before finalizing.
+- An optional probe specifies an approved URL, `flagsPath`, `timeoutMs`, and `intervalMs`. The probe must return the named flag states as booleans or objects with `enabled` and `value` fields. The demo uses `/__test/flags` with `flagsPath: ["flags"]`. Jobs without a probe explicitly report propagation as unverified.
+- Recovery records are atomically published under `<artifactDirectory>/recovery/` with file mode `0600` before the first flag mutation. A record blocks new writes to that environment until restoration succeeds and independent Management API readback matches the original snapshot. If a process stops or restoration fails, use `recoverEnvironment(environmentId)` with the same Flagsmith configuration and artifact directory. Run one engine process per artifact directory and finish any active jobs before restarting it for recovery.
+- Failure screenshots are stored under `<artifactDirectory>/jobs/<jobId>/`. Job state and results are in memory in Module 6. Keep the artifact directory on persistent storage when running inside a container.
+
+### Runtime
+
+`.nvmrc` pins Node.js `24.22.3`. Both JavaScript packages declare the supported Node.js 24 line and the sample container remains on `node:24-bookworm-slim`.
+
+### Live verification
+
+Job `92af6b63-94eb-4915-8327-930638c81e0e` completed 16 cases with 14 passes, two assertion failures, and zero infrastructure errors. The engine applied eight distinct flag configurations, and the app probe verified each configuration before browser execution. Each failure produced a PNG in `artifacts/module6-verification/jobs/`.
+
+| Quantity | Expected total | Actual total |
+| ---: | ---: | ---: |
+| 1 | 1062.00 | 1080.00 |
+| 5 | 5310.00 | 5400.00 |
+
+Both failures occurred with all three flags enabled. The Management API returned the original snapshot after restoration, the application probe agreed with the restored enabled states, and the Selenium slot was empty. The independent checkout expectations live in `sample-app/test/cart-expectations.js`.
+
+All 35 tests passed on Node.js 24.22.3, including 24 earlier regression tests, ten deterministic engine tests, and the new live matrix. The engine tests cover invalid configurations, limits, lock contention, cancellation, Selenium readiness, propagation timeout, partial-write restoration, and recovery after a simulated restart.
+
+Module 7 is pending. A process restart clears the in-memory job registry, while screenshots and unresolved recovery records remain on disk.
+
+To reproduce, install the daemon dependencies using Node.js 24, start the Compose demo, and run the suite from the shared network. Run the test files sequentially so the live suites can reuse the dedicated testing environment and one Chrome slot.
+
+```sh
+npm ci --prefix daemon
+mkdir -p artifacts
+set -a
+. ./.env
+set +a
+docker run --rm --network flagtest_flagtest --name flagtest-m6-tests \
+  -v "$PWD:/workspace:ro" -v "$PWD/artifacts:/workspace/artifacts" -w /workspace \
+  -e FLAGSMITH_BASE_URL=http://flagsmith:8000 -e FLAGSMITH_MANAGEMENT_KEY \
+  -e FLAGSMITH_TEST_ENVIRONMENTS -e FLAGSMITH_TEST_ENVIRONMENT_KEY \
+  -e SAMPLE_APP_BASE_URL=http://sample-app:3000 -e SELENIUM_URL=http://selenium:4444 \
+  -e SELENIUM_FIXTURE_HOST=flagtest-m6-tests \
+  -e FLAGTEST_ARTIFACT_DIR=/workspace/artifacts/module6-verification \
+  node:24-bookworm-slim node --test --test-concurrency=1 daemon/test/*.test.js sample-app/test/cart.integration.test.js
+```
+
 ## 2026-11-29 · Module 5 verified
 
 `daemon/engine/interpreter.js` validates all seven actions with Zod, resolves relative URLs against an explicitly trusted target, and substitutes dataset and flag values before opening a browser. A full placeholder preserves its value type. Embedded placeholders interpolate into text. Unknown actions, extra fields, unresolved variables, and external navigation destinations are rejected before execution.
@@ -21,7 +70,7 @@ All 24 tests passed on Node.js 24.22.3. The cart matrix used a fresh remote Chro
 
 Both failures occurred with all three flags enabled. The test verified restoration through the Management API and app probe, then confirmed the Selenium slot was empty. The full regression also exercised validation, typed substitution, text and existence failures, malformed numeric output, timeouts, origin restrictions, and browser cleanup. The connector retries Chrome's transient stale-document responses while waiting after a page transition.
 
-Module 6 is pending. Reverify the BiDi browser tests when changing the pinned Selenium or Chrome version.
+Reverify the BiDi browser tests when changing the pinned Selenium or Chrome version.
 
 ### Test commands
 
@@ -222,14 +271,16 @@ The initial workspace and tooling checks are recorded below. See [AGENTS.md](AGE
 │   ├── package-lock.json
 │   ├── engine/
 │   │   ├── combinations.js
-│   │   └── interpreter.js
+│   │   ├── interpreter.js
+│   │   ├── orchestrator.js
+│   │   ├── propagation.js
+│   │   └── recovery-store.js
 │   ├── services/
 │   │   ├── flagsmith.js
 │   │   └── selenium.js
 │   ├── src/
 │   │   ├── server.js
 │   │   ├── routes/
-│   │   ├── orchestrator.js
 │   │   └── store.js
 │   ├── public/
 │   └── test/

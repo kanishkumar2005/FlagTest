@@ -294,6 +294,19 @@ function createSeleniumConnector({
   positiveTimeout(waitTimeoutMs, 'Selenium wait timeout');
   positiveTimeout(pageLoadTimeoutMs, 'Selenium page-load timeout');
 
+  async function checkConnection() {
+    return browserOperation('Check remote Selenium readiness', async () => {
+      const url = `${server.href.replace(/\/$/, '')}/status`;
+      const response = await fetch(url, {
+        signal: AbortSignal.timeout(commandTimeoutMs), redirect: 'error',
+      });
+      if (!response.ok || (await response.json()).value?.ready !== true) {
+        throw new SeleniumError('Remote Selenium is not ready', {code: 'SELENIUM_UNAVAILABLE'});
+      }
+      return {connected: true};
+    });
+  }
+
   async function withSession({trustedOrigins}, callback) {
     const origins = normalizeTrustedOrigins(trustedOrigins);
     const options = new chrome.Options().addArguments('--headless=new').enableBidi()
@@ -326,7 +339,7 @@ function createSeleniumConnector({
     }
   }
 
-  return {withSession};
+  return {checkConnection, withSession};
 }
 
 module.exports = {createSeleniumConnector, normalizeTrustedOrigins, resolveTrustedUrl, SeleniumError};

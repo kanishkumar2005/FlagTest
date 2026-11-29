@@ -11,6 +11,7 @@ const {createSeleniumConnector} = require('../../daemon/services/selenium');
 const {generateExecutions} = require('../../daemon/engine/combinations');
 const {runTest} = require('../../daemon/engine/interpreter');
 const checkout = require('../../examples/checkout.test.json');
+const {correctTotals} = require('./cart-expectations');
 
 const cartUrl = process.env.SAMPLE_APP_BASE_URL ?? 'http://127.0.0.1:3000';
 const browserCartUrl = new URL(process.env.SAMPLE_APP_BROWSER_URL ?? 'http://sample-app:3000/');
@@ -32,13 +33,6 @@ async function checkProbe(expected) {
     await delay(100);
   } while (Date.now() < deadline);
   assert.deepEqual(actual, expected);
-}
-
-function correctTotals(quantity, flags) {
-  const subtotal = 1000 * quantity;
-  const discountedSubtotal = (flags.discount_enabled ? 900 : 1000) * quantity;
-  const tax = (flags.tax_enabled ? 18 : 0) * (discountedSubtotal / 100);
-  return {subtotal, discount: subtotal - discountedSubtotal, tax, total: discountedSubtotal + tax};
 }
 
 test('live cart serves the full Boolean matrix and exposes only the deliberate checkout bug',
